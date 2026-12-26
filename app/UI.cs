@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.IO;
 using Microsoft.UI.Xaml;
@@ -58,7 +59,7 @@ partial class MeterEngine
             double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96d;
             int w = Math.Min((int)(975 * scale), area.Width), h = Math.Min((int)(830 * scale), area.Height);
             AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
-            AppWindow.Closing += (s, e) => { if (!m.quitting) { e.Cancel = true; AppWindow.Hide(); } };
+            AppWindow.Closing += (s, e) => { if (!m.quitting) { e.Cancel = true; StopMotion(); AppWindow.Hide(); } };
             nav.MenuItems.Add(new NavigationViewItem { Content = L("Обзор"), Icon = Glyph("\uE80F", 0xffb079) });
             nav.MenuItems.Add(new NavigationViewItem { Content = L("Статистика"), Icon = Glyph("\uE9D9", 0x65e4b8) });
             nav.MenuItems.Add(new NavigationViewItem { Content = L("Настройки"), Icon = Glyph("\uE713", 0x65caff) });
@@ -75,7 +76,7 @@ partial class MeterEngine
             nav.Content = scroll;
             nav.SelectionChanged += (s, e) =>
             {
-                page = s.MenuItems.IndexOf(s.SelectedItem); if (page == 7) { nav.Header = L(L("Управление")); Center(); scroll.Content = center; scroll.ChangeView(null, 0, null); return; }
+                page = s.MenuItems.IndexOf(s.SelectedItem); Memory(); if (page != 0) StopMotion(); if (page == 7) { nav.Header = L("Управление"); Center(); scroll.Content = center; scroll.ChangeView(null, 0, null); return; }
                 if (page >= 3) { nav.Header = ((NavigationViewItem)s.SelectedItem).Content; scroll.Content = more; More(); scroll.ChangeView(null, 0, null); return; }
                 bool edit = s.SelectedItem == nav.MenuItems[2], chart = s.SelectedItem == nav.MenuItems[1]; nav.Header = edit ? L("Настройки") : chart ? L("Статистика") : L("Энергопотребление");
                 if (edit) { bill.SelectedIndex = m.billing; for (int i = 0; i < 6; i++) fields[i].Value = i == 5 ? m.price : m.cfg[i]; }
@@ -125,37 +126,55 @@ partial class MeterEngine
             void Commit() { foreach (var f in fields) if (!double.IsFinite(f.Value)) { note.Text = L("Заполните все поля."); return; } m.Accumulate(); for (int i = 0; i < 5; i++) m.cfg[i] = fields[i].Value; m.billing = bill.SelectedIndex; m.price = fields[5].Value; m.Bill(); if (m.billing != 0) m.RefreshRates(); m.prev = m.Wall(); m.SaveData(); Update(); nav.SelectedItem = nav.MenuItems[0]; }
             save.Click += (s, e) => Commit(); testCommit = Commit;
             settings.Children.Add(Row(0, note, save));
-            Setup(); tiles = System.Linq.Enumerable.ToArray(home.Children); Arrange(); Content = nav; nav.SelectedItem = nav.MenuItems[0]; Update();
+            AppWindow.Changed += (_, _) => { if (!VisibleNow) StopMotion(); }; Setup(); tiles = System.Linq.Enumerable.ToArray(home.Children); Arrange(); Content = nav; nav.SelectedItem = nav.MenuItems[0]; Update();
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
         public void Settings() => nav.SelectedItem = nav.MenuItems[2];
+        public bool VisibleNow => AppWindow.IsVisible && !(AppWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Minimized);
         public void ShowWindow()
         {
-            AppWindow.Show(); if (AppWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Minimized) p.Restore(); Activate();
+            if (!preview && !clean && Environment.GetCommandLineArgs().ElementAtOrDefault(1) == "--updated" && !shownNotice)
+            {
+                shownNotice = true;
+                var notice = new InfoBar { Severity = InfoBarSeverity.Success, Title = "WattDesk " + VersionText, Message = L("Обновление установлено. История сохранена."), IsOpen = true };
+                home.Children.Insert(0, notice);
+            }
+            AppWindow.Show(); if (AppWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Minimized) p.Restore(); Activate(); Update();
             if (preview) Check();
         }
+        bool shownNotice;
         System.Action testCommit;
+        static async System.Threading.Tasks.Task Capture(UIElement view, string fileName)
+        {
+            var bmp = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap(); await bmp.RenderAsync(view);
+            var pixels = await bmp.GetPixelsAsync();
+            using (var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream())
+            {
+                var enc = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+                enc.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore, (uint)bmp.PixelWidth, (uint)bmp.PixelHeight, 96, 96, System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(pixels)); await enc.FlushAsync(); stream.Seek(0);
+                using var dest = File.Create(Path.Combine(AppContext.BaseDirectory, fileName)); await stream.AsStreamForRead().CopyToAsync(dest);
+            }
+        }
         async void Check()
         {
-            foreach (var item in new[] { 0, 1, 4, 7 })
+            foreach (var item in new[] { 0, 1, 2, 4, 7 })
             {
                 nav.SelectedItem = nav.MenuItems[item];
                 await System.Threading.Tasks.Task.Delay(900);
-                var bmp = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap(); await bmp.RenderAsync(nav);
-                var pixels = await bmp.GetPixelsAsync();
-                using (var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream())
-                {
-                    var enc = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
-                    enc.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore, (uint)bmp.PixelWidth, (uint)bmp.PixelHeight, 96, 96, System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(pixels)); await enc.FlushAsync(); stream.Seek(0);
-                    using var dest = File.Create(Path.Combine(AppContext.BaseDirectory, "page" + item + ".png")); await stream.AsStreamForRead().CopyToAsync(dest);
-                }
+                await Capture(nav, "page" + item + ".png");
             }
+            var testWindow = new UpdateWindow(2, "2.3.1", L("Проверка интерфейса обновлений"), 172000000);
+            await System.Threading.Tasks.Task.Delay(400);
+            testWindow.Report(92880000, 172000000);
+            await System.Threading.Tasks.Task.Delay(500);
+            await Capture(testWindow.Content, "page-update.png");
+            testWindow.Finish();
             m.prev = -1; m.Quit();
         }
         string W(double v) => v < 0 ? "—" : v.ToString("0.0") + L(" Вт");
         public void Update()
         {
-            Live(); DrawStats();
+            Memory(); Live(); DrawStats();
             double total = m.prev < 0 ? -1 : m.prev + m.monitors;
             power.Text = total < 0 ? "—" : (m.Real ? "" : "≈ ") + W(total); pc.Text = L("Только ПК   ") + W(m.prev); hour.Text = total < 0 ? L("Ожидание датчиков") : m.Cash(total * m.rate / 1000) + L(" / ч");
             double[] vs = { m.c, m.g, m.cfg[0], m.cfg[1], m.cfg[2], m.cfg[3], m.Real ? -1 : m.prev * (1 - m.Efficiency / 100), m.monitors };

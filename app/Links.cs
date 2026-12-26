@@ -8,9 +8,10 @@ using Microsoft.UI.Xaml.Media.Imaging;
 partial class MeterEngine
 {
     long nextSample, lastWrite;
+    int knownPid;
     void Remember(Process p, string name)
     {
-        try { string path = p.MainModule?.FileName; if (Usable(path)) extra.Paths[name] = path; } catch { }
+        try { if (p.Id == knownPid && extra.Paths.ContainsKey(name)) return; string path = p.MainModule?.FileName; if (Usable(path)) { extra.Paths[name] = path; knownPid = p.Id; } } catch { }
     }
     static bool Usable(string path) => !string.IsNullOrEmpty(path) && path.Length > 3 && path[1] == ':' && Path.IsPathFullyQualified(path) && Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(path);
     partial class Dashboard
@@ -35,7 +36,7 @@ partial class MeterEngine
                         using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
                         using var bmp = icon.ToBitmap(); using var ms = new MemoryStream();
                         bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png); ms.Position = 0;
-                        using var stream = ms.AsRandomAccessStream(); src = new BitmapImage(); src.SetSource(stream); images[path] = src;
+                        using var stream = ms.AsRandomAccessStream(); src = new BitmapImage(); src.SetSource(stream); if (images.Count >= 128) images.Remove(System.Linq.Enumerable.First(images.Keys)); images[path] = src;
                     }
                     return new Image { Source = src, Height = 32, Width = 32 };
                 }
@@ -56,11 +57,24 @@ partial class MeterEngine
                 }
                 catch { folder.IsEnabled = false; ToolTipService.SetToolTip(folder, L("Файл недоступен")); }
             };
-            var title = Label(name, 16); title.TextTrimming = TextTrimming.CharacterEllipsis;
+            var title = Label(name is "Простой" or "Система" ? L(name) : name, 16); title.TextTrimming = TextTrimming.CharacterEllipsis;
             more.Children.Add(Card(Row(1, AppIcon(name, path), new StackPanel { Children = { title, Label(sub, 13, .75) } }, Label(price, 16), folder), 12));
+        }
+        readonly TextBlock memory = Label("");
+        long nextMemory;
+        void Memory()
+        {
+            if (page != 2 || Environment.TickCount64 < nextMemory) return;
+            if (preview) { memory.Text = "165 MiB + 60 MiB (CPU)"; return; }
+            nextMemory = Environment.TickCount64 + 5000;
+            long helper = 0;
+            foreach (var process in Process.GetProcessesByName("WattDesk.CpuSensor"))
+                using (process) try { helper += process.WorkingSet64; } catch { }
+            memory.Text = $"{Environment.WorkingSet / 1048576d:F1} MiB" + (helper > 0 ? $"   +   {helper / 1048576d:F1} MiB (CPU)" : "");
         }
         void Speed()
         {
+            settings.Children.Insert(0, Card(Row(0, Label(L("ОЗУ WattDesk")), memory)));
             var choices = new[] { 1, 2, 3, 5, 10, 15 }; var combo = new ComboBox { Width = 110 };
             foreach (int n in choices) combo.Items.Add(n + L(" с"));
             combo.SelectedIndex = Array.IndexOf(choices, m.extra.Interval);

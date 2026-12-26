@@ -19,7 +19,7 @@ partial class MeterEngine
             int i = 0; foreach (var t in tabs) nav.MenuItems.Add(new NavigationViewItem { Content = t, Icon = Glyph(new[] { "\uE71D", "\uE787", "\uE823", "\uE950" }[i++], 0x68bff1) });
             nav.MenuItems.Add(new NavigationViewItem { Content = L(L("Управление")), Icon = Glyph("\uE9E9", 0x62cefb) });
             var theme = new ComboBox { Items = { L("Как в Windows"), L("Светлая"), L("Тёмная") }, SelectedIndex = m.extra.Theme };
-            var widget = new ToggleSwitch { IsOn = m.extra.Widget }; var icon = new ToggleSwitch { IsOn = m.extra.Digits };
+            var widget = new ToggleSwitch { IsOn = m.extra.Widget, OnContent="",OffContent="" }; var icon = new ToggleSwitch { IsOn = m.extra.Digits, OnContent="",OffContent="" };
             var alpha = new Slider { Minimum = 35, Maximum = 100, Value = m.extra.Alpha, Width = 140 };
             settings.Children.Add(Card(Row(0, Label(L("Оформление")), theme)));
             settings.Children.Add(Card(Row(0, Label(L("Ватты в трее")), icon)));
@@ -42,7 +42,7 @@ partial class MeterEngine
             if (!preview && !clean)
             {
                 var startup = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "WattDesk.lnk");
-                var auto = new ToggleSwitch { IsOn = System.IO.File.Exists(startup) };
+                var auto = new ToggleSwitch { IsOn = System.IO.File.Exists(startup), OnContent="",OffContent="" };
                 var msg = Label(L("Запускать при входе в Windows"));
                 auto.Toggled += (o, e) =>
                 {
@@ -73,7 +73,7 @@ partial class MeterEngine
             {
                 FindApps();
                 Info(L("Расход всей системы по активному окну. После 5 минут без ввода расход относится к простою, включая просмотр видео. Учёт с обновления."));
-                if (!data.ContainsKey("AПростой")) Entry("Простой", L("0 мин"), m.Cash(0));
+                if (!data.ContainsKey("AПростой")) Entry(L("Простой"), L("0 мин"), m.Cash(0));
                 foreach (var x in data.Where(x => x.Key.StartsWith("A")).OrderByDescending(x => x.Value[0])) AppRow(x.Key.Substring(1), Usage(x.Value), m.Cash(x.Value[1]));
             }
             if (page == 5)
@@ -89,7 +89,7 @@ partial class MeterEngine
             }
             if (page == 6)
             {
-                Info(thermal.Text); more.Children.Add(Card(Label(m.hardware)));
+                Info(thermal.Text); more.Children.Add(Card(Label(m.hardware.StartsWith("Опред") ? L(m.hardware) : m.hardware)));
                 Info(L("С обновления • мощность из розетки и энергия компонентов до потерь БП"));
                 if (data.TryGetValue("T", out var v))
                 {
@@ -128,10 +128,12 @@ partial class MeterEngine
             Info(L("Топ дней по расходу")); foreach (var x in m.days.OrderByDescending(x => x.Value[0]).Take(5)) Entry(x.Key.ToString("dd.MM.yyyy"), L($"{x.Value[0]:N3} кВт·ч"), m.Cash(x.Value[1]));
         }
         DispatcherTimer tween;
+        Storyboard pulse;
+        void StopMotion() { tween?.Stop(); pulse?.Stop(); }
         void Smooth(Microsoft.UI.Xaml.Media.PointCollection pts)
         {
             tween?.Stop(); var old = line.Points;
-            if (!AppWindow.IsVisible || page != 0 || old == null || old.Count < 2 || pts.Count < 2) { line.Points = pts; return; }
+            if (!VisibleNow || page != 0 || old == null || old.Count < 2 || pts.Count < 2) { line.Points = pts; return; }
             int step = 0; tween = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(24) };
             tween.Tick += (s, e) =>
             {
@@ -142,12 +144,12 @@ partial class MeterEngine
         }
         void Live()
         {
-            thermal.Text = L($"CPU   {m.tempCpu}     •     GPU   {m.tempGpu}     •     Экранов   {m.monitors / Math.Max(1, m.extra.ScreenWatts)}") + (m.opt.Plug == "" ? "" : m.Real ? "  ·  Shelly ✓" : "  ·  Shelly offline");
+            thermal.Text = L($"CPU   {m.tempCpu}     •     GPU   {m.tempGpu}     •     Экранов   {m.monitors / Math.Max(1, m.extra.ScreenWatts)}") + (m.opt.Plug == "" ? "" : m.Real ? "  ·  Shelly ✓" : "  ·  Shelly " + L("Нет связи"));
             if (page >= 3 && page < 7 && AppWindow.IsVisible && (page != 4 || m.tick % 5 == 1)) More();
-            if (AppWindow.IsVisible && page == 0)
+            if (VisibleNow && page == 0)
             {
                 var anim = new DoubleAnimation { From = .62, To = 1, Duration = TimeSpan.FromMilliseconds(450) };
-                Storyboard.SetTarget(anim, power); Storyboard.SetTargetProperty(anim, "Opacity"); new Storyboard { Children = { anim } }.Begin();
+                Storyboard.SetTarget(anim, power); Storyboard.SetTargetProperty(anim, "Opacity"); pulse?.Stop(); pulse = new Storyboard { Children = { anim } }; pulse.Begin();
             }
         }
     }

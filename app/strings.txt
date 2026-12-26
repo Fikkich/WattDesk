@@ -138,7 +138,6 @@ CPU и GPU — датчики|CPU та GPU — датчики|CPU and GPU sensor
 Путь недоступен. Откройте программу для определения файла.|Шлях недоступний. Запустіть програму.|Path unavailable. Start the app to locate its file.
 Файл недоступен|Файл недоступний|File unavailable
 Система|Система|System
-Сегодня|Сьогодні|Today
 сегодня|сьогодні|today
 всего|усього|total
 КПД БП|ККД БЖ|PSU efficiency
@@ -148,7 +147,6 @@ CPU и GPU — датчики|CPU та GPU — датчики|CPU and GPU sensor
  ч | год | h 
  с| с| s
 Пн|Пн|Mo
-Вт|Вт|W
 Ср|Ср|We
 Чт|Чт|Th
 Пт|Пт|Fr
@@ -162,3 +160,38 @@ CPU и GPU — датчики|CPU та GPU — датчики|CPU and GPU sensor
 Не удалось создать резервную копию. Операция отменена.|Не вдалося створити резервну копію. Операцію скасовано.|Backup failed. Operation cancelled.
 Проверка или загрузка уже выполняется.|Перевірка або завантаження вже триває.|Check or download already in progress.
 Загрузка обновления…|Завантаження оновлення…|Downloading update…
+Доступно обновление|Доступне оновлення|Update available
+Обновить позже|Оновити пізніше|Remind me later
+Обновить сейчас|Оновити зараз|Update now
+Перед установкой будет создана резервная копия.|Перед встановленням буде створено резервну копію.|A backup will be created before installation.
+Проверка SHA-256…|Перевірка SHA-256…|Verifying SHA-256…
+Загрузка|Завантаження|Downloading
+Обновление установлено. История сохранена.|Оновлення встановлено. Історію збережено.|Update installed. History preserved.
+Проверка интерфейса обновлений|Перевірка інтерфейсу оновлень|Update interface test
+ОЗУ WattDesk|Пам’ять WattDesk|WattDesk memory
+ОЗУ|ОЗП|RAM
+ГБ|ГБ|GB
+модулей|модулів|modules
+Не удалось прочитать историю WattDesk. Файлы сохранены.|Не вдалося прочитати історію WattDesk. Файли збережено.|Could not read WattDesk history. Files have been preserved.
+WattDesk • датчик недоступен|WattDesk • датчик недоступний|WattDesk • sensor unavailable
+Не удалось изменить автозапуск|Не вдалося змінити автозапуск|Could not change startup settings
+Определение оборудования…|Визначення обладнання…|Detecting hardware…
+нет записи|немає запису|no record
+Гривна|Гривня|Hryvnia
+Белорусский рубль|Білоруський рубль|Belarusian ruble
+Российский рубль|Російський рубль|Russian ruble
+Тенге|Тенге|Tenge
+Доллар США|Долар США|US dollar
+Евро|Євро|Euro
+Польский злотый|Польський злотий|Polish zloty
+Фунт стерлингов|Фунт стерлінгів|Pound sterling
+Чешская крона|Чеська крона|Czech koruna
+Канадский доллар|Канадський долар|Canadian dollar
+Швейцарский франк|Швейцарський франк|Swiss franc
+Турецкая лира|Турецька ліра|Turkish lira
+грн|грн|UAH
+/ч|/год|/h
+Нет связи|Немає зв’язку|Offline
+Неверный локальный IP|Некоректна локальна IP-адреса|Invalid LAN IPv4
+ПК и мониторы|ПК та монітори|PC and displays
+выкл.|вимк.|off

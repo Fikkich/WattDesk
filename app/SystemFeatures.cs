@@ -24,6 +24,7 @@ partial class MeterEngine
         public int Heat { get; set; } = 90;
         public int Limit { get; set; } = 500;
         public string Plug { get; set; } = "";
+        public DateTime LaterUntil { get; set; }
         public bool Updates { get; set; } = true;
     }
     Options opt = new();
@@ -113,11 +114,11 @@ partial class MeterEngine
             if (opt.Limit > 0 && prev + monitors >= opt.Limit) msg += "   " + (prev + monitors).ToString("0") + " W";
             if (msg != "") { ni.ShowBalloonTip(8000, "WattDesk", msg, ToolTipIcon.Warning); warning = Environment.TickCount64 + 300000; }
         }
-        if (opt.Updates && DateTime.Now >= nextCheck) CheckRelease(false);
+        if (opt.Updates && DateTime.UtcNow >= opt.LaterUntil && DateTime.Now >= nextCheck) CheckRelease(false);
     }
     DateTime nextCheck; bool checking;
     public const string Repo = "Fikkich/WattDesk";
-    public const string VersionText = "2.2.1";
+    public const string VersionText = "2.3.0";
     async void CheckRelease(bool manual)
     {
         if (preview || clean || quitting) return;
@@ -126,7 +127,9 @@ partial class MeterEngine
             if (manual) MessageBox.Show(L("Проверка или загрузка уже выполняется."), "WattDesk");
             return;
         }
-        bool accepted = false;
+        bool accepted = false, launched = false;
+        UpdateWindow prompt = null;
+        string dest = null;
         checking = true; nextCheck = DateTime.Now.AddHours(24);
         try
         {
@@ -144,15 +147,42 @@ partial class MeterEngine
             var sha = asset.GetProperty("digest").GetString();
             if (sha == null || !sha.StartsWith("sha256:") || sha.Length != 71) throw new Exception();
             var body = root.GetProperty("body").GetString() ?? "";
-            if (MessageBox.Show(body.Substring(0, Math.Min(1400, body.Length)) + "\n\n" + L("Установить обновление?"), "WattDesk " + version, MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+            var size = asset.GetProperty("size").GetInt64();
+            if (size <= 0 || size > 1073741824) throw new InvalidDataException();
+            dashboard ??= new Dashboard(this);
+            prompt = new UpdateWindow(extra.Theme, version.ToString(), body, size);
+            if (!await prompt.Answer)
+            {
+                opt.LaterUntil = DateTime.UtcNow.AddHours(24);
+                Persist();
+                return;
+            }
             accepted = true;
-            ni.ShowBalloonTip(4000, "WattDesk", L("Загрузка обновления…"), ToolTipIcon.Info);
-            string dest = Path.Combine(Path.GetTempPath(), "WattDesk-" + Guid.NewGuid() + ".exe");
+            prompt.Report(0, size);
+            dest = Path.Combine(Path.GetTempPath(), "WattDesk-" + Guid.NewGuid() + ".exe");
             using (var input = await client.GetStreamAsync("https://github.com/" + Repo + "/releases/download/" + Uri.EscapeDataString(tag) + "/WattDesk-Setup-x64.exe"))
-            using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true)) await input.CopyToAsync(output);
+            using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, true))
+            {
+                var buffer = new byte[131072];
+                long done = 0, lastProgress = 0;
+                int n;
+                while ((n = await input.ReadAsync(buffer)) > 0)
+                {
+                    done += n;
+                    if (quitting || done > size) throw new InvalidDataException();
+                    await output.WriteAsync(buffer.AsMemory(0, n));
+                    if (Environment.TickCount64 - lastProgress >= 120)
+                    {
+                        lastProgress = Environment.TickCount64;
+                        prompt.Report(done, size);
+                    }
+                }
+                if (done != size) throw new EndOfStreamException();
+            }
+            prompt.Report(size, size);
             using (var input = File.OpenRead(dest)) if (!Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(input)).Equals(sha.Substring(7), StringComparison.OrdinalIgnoreCase)) throw new Exception();
             if (quitting || !SaveBeforeChange()) return;
-            Process.Start(new ProcessStartInfo(dest, "/VERYSILENT /NORESTART /UPDATE=1") { UseShellExecute = true }); Quit();
+            Process.Start(new ProcessStartInfo(dest, "/VERYSILENT /NORESTART /UPDATE=1") { UseShellExecute = true }); launched = true; Quit();
         }
         catch
         {
@@ -160,6 +190,11 @@ partial class MeterEngine
             if (!quitting && (manual || accepted))
                 MessageBox.Show(L("Не удалось проверить или установить обновление."), "WattDesk");
         }
-        finally { checking = false; }
+        finally
+        {
+            checking = false;
+            if (accepted && !quitting) prompt?.Finish();
+            if (!launched && dest != null) try { File.Delete(dest); } catch (Exception ex) { Debug.WriteLine(ex.Message); }
+        }
     }
 }

@@ -122,7 +122,7 @@ partial class MeterEngine : Form
         AutoScaleMode = AutoScaleMode.None; Text = "WattDesk"; BackColor = Clr(0x202020); ForeColor = Color.White; DoubleBuffered = true;
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(824, 636);
         try { if (File.Exists(prefs)) opt = JsonSerializer.Deserialize<Options>(File.ReadAllText(prefs)) ?? new(); } catch { }
-        if (!preview) language = opt.Lang;
+        if (!preview) language = opt.Lang; else opt.Lang=language;
         if (opt.Order is not { Length: 5 } || !System.Linq.Enumerable.SequenceEqual(System.Linq.Enumerable.OrderBy(opt.Order, x => x), new[] {0,1,2,3,4}))
             opt.Order = new[] {0,1,2,3,4};
         if (opt.Scale is not { Length: 5 } || Array.Exists(opt.Scale, x => x < .79 || x > 1.21))
@@ -133,13 +133,13 @@ partial class MeterEngine : Form
         opt.Rated = Math.Clamp(opt.Rated, 50, 5000);
         opt.Style = Math.Clamp(opt.Style, 0, 3);
         if (!File.Exists(file)) measured = DateTime.Now; RecoverTime(); InitRates(); Bill(); logo = new Icon(Path.Combine(AppContext.BaseDirectory, "Watt.ico"), 32, 32);
-        Icon = logo; ni.Icon = logo; ni.Text = "WattDesk"; ni.Visible = !preview;
+        Icon = logo; ni.Icon = logo; ni.Text = "WattDesk"; ni.Visible = !preview; AfterUpdate();
         var menu = new ContextMenuStrip(); menu.Items.Add(L("Открыть WattDesk"), null, (o, e) => Reveal()); menu.Items.Add(L("Изменить тариф"), null, (o, e) => Tariff()); menu.Items.Add(L("Выход"), null, (o, e) => Quit());
         menu.Items.Add(L("Подключить датчик CPU"), null, (o, e) => { requested = false; ReadCpu(true); }); ni.ContextMenuStrip = menu; ni.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) Quick(); };
         if (!preview && !clean) RefreshRates(); Widget(); if (preview) { Demo(); Reveal(); return; }
         if (clean) { var test = new System.Windows.Forms.Timer { Interval = 6500 }; test.Tick += (o, e) => { test.Stop(); SaveData(); File.WriteAllText(Path.Combine(Path.GetTempPath(), "wd-test-result.txt"), file + " " + prev + " " + estC + " " + estG + " " + all + " " + fail); Quit(); }; test.Start(); }
         var h = Handle; Guid id = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47"); reg = RegisterPowerSettingNotification(h, ref id, 0);
-        timer.Interval = 500; timer.Tick += (o, e) => { if (stop.WaitOne(0)) { Quit(); return; } if (open.WaitOne(0)) Reveal(); if (Environment.TickCount64 >= nextSample) { tick++; nextSample = Environment.TickCount64 + Math.Clamp(extra.Interval, 1, 15) * 1000; Poll(); } }; timer.Start(); nextSample = Environment.TickCount64 + Math.Clamp(extra.Interval, 1, 15) * 1000; Poll();
+        timer.Interval = 500; timer.Tick += (o, e) => { if (stop.WaitOne(0)) { Quit(); return; } if (open.WaitOne(0)) Reveal(); Schedule(); }; timer.Start(); nextSample = Environment.TickCount64 + Math.Clamp(extra.Interval, 1, 15) * 1000; Poll();
     }
     Dashboard dashboard;
     static Desk.NativeApp app;
@@ -171,6 +171,17 @@ partial class MeterEngine : Form
         }
         lastMonitor = monitors; prev = value;
     }
+    bool idlePolling;
+    void Schedule()
+    {
+        long now = Environment.TickCount64;
+        bool idle = Inactive();
+        if (idle != idlePolling) { nextSample = now; idlePolling = idle; }
+        if (now < nextSample || busy) return;
+        tick++;
+        nextSample = now + (idle ? 15 : Math.Clamp(extra.Interval, 1, 15)) * 1000;
+        Poll();
+    }
     void Poll()
     {
         if (busy) return; busy = true;
@@ -181,11 +192,11 @@ partial class MeterEngine : Form
             {
                 BeginInvoke((Action)(() =>
                 {
-                    if (quitting) return; busy = false; estC = !double.IsFinite(a) || a <= 0; estG = !double.IsFinite(b) || b < 0; c = estC ? extra.CpuFallback : a; g = estG ? extra.GpuFallback : b; monitors = Screens(); Accumulate(); Numbers(); BackgroundWork(); if (lastWrite == 0 || Environment.TickCount64 - lastWrite >= 14500) { lastWrite = Environment.TickCount64; SaveData(); }
+                    if (quitting) return; busy = false; estC = !double.IsFinite(a) || a <= 0; estG = !double.IsFinite(b) || b < 0; c = estC ? extra.CpuFallback : a; g = estG ? extra.GpuFallback : b; monitors = Screens(); Accumulate(); Numbers(); BackgroundWork(); if (lastWrite == 0 || Environment.TickCount64 - lastWrite >= (idlePolling ? 60000 : 30000)) { lastWrite = Environment.TickCount64; SaveData(); }
                     hist.Add((float)(prev < 0 ? 0 : prev + monitors)); if (hist.Count > 100) hist.RemoveAt(0);
                     if (!clean) RefreshRates();
                     ni.Text = prev < 0 ? L("WattDesk • датчик недоступен") : L($"{prev + monitors:F0} Вт  •  сегодня {Cash(cost)}  •  всего {Cash(money)}");
-                    dashboard?.Update();
+                    if (dashboard?.VisibleNow == true) dashboard.Update();
                 }));
             }
             catch (InvalidOperationException) { }

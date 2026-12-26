@@ -29,10 +29,15 @@ partial class MeterEngine
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Input info);
     struct Input { public uint size, time; }
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetTemperature(IntPtr device, int type, out uint degrees);
+    static bool Inactive()
+    {
+        var i = new Input { size = 8 };
+        return GetLastInputInfo(ref i) && unchecked((uint)Environment.TickCount - i.time) >= 300000;
+    }
     string Active()
     {
-        var i = new Input { size = 8 }; if (GetLastInputInfo(ref i) && unchecked((uint)Environment.TickCount - i.time) >= 300000) return "Простой";
-        try { GetWindowThreadProcessId(GetForegroundWindow(), out int id); using var p = Process.GetProcessById(id); string name = p.ProcessName; Remember(p, name); return name; } catch { return L("Система"); }
+        if (Inactive()) return "Простой";
+        try { GetWindowThreadProcessId(GetForegroundWindow(), out int id); using var p = Process.GetProcessById(id); string name = p.ProcessName; Remember(p, name); return name; } catch { return "Система"; }
     }
     string session = "";
     void Detail(double k, double dt, double monitor)
@@ -137,16 +142,21 @@ partial class MeterEngine
     bool off;
     int Screens() => off ? 0 : Screen.AllScreens.Length * extra.ScreenWatts;
     Form widget, quick; Label small, big;
-    Icon digits;
+    Icon digits; string lastDigits;
     void Numbers()
     {
         double w = prev + monitors; string val = prev < 0 ? "—" : w.ToString("0");
-        if ((extra.Digits || opt.Taskbar) && !preview)
+        if ((extra.Digits || opt.Taskbar) && !preview && lastDigits == val)
+        {
+            if (ni.Icon != (extra.Digits ? digits : logo)) ni.Icon = extra.Digits ? digits : logo;
+            Badge(val);
+        }
+        else if ((extra.Digits || opt.Taskbar) && !preview)
         {
             using var b = new Bitmap(48, 48); using var gr = Graphics.FromImage(b); gr.Clear(Color.FromArgb(13, 60, 86));
             using var font = new Font("Segoe UI", val.Length > 3 ? 16 : 21, FontStyle.Bold);
             TextRenderer.DrawText(gr, val, font, new Rectangle(-3, 0, 54, 48), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            var h = b.GetHicon(); var old = digits; digits = (Icon)Icon.FromHandle(h).Clone(); DestroyIcon(h); ni.Icon = extra.Digits ? digits : logo; Badge(val); old?.Dispose();
+            lastDigits = val; var h = b.GetHicon(); var old = digits; digits = (Icon)Icon.FromHandle(h).Clone(); DestroyIcon(h); ni.Icon = extra.Digits ? digits : logo; Badge(val); old?.Dispose();
         }
         else { ni.Icon = logo; Badge(val); }
         string summary = val + L(" Вт    ·    ") + Cash(Math.Max(0, w) * rate / 1000) + L("/ч");

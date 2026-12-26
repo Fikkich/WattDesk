@@ -66,8 +66,8 @@ partial class MeterEngine
                 center.Children.Add(Card(Row(0, show, size, ActionButton("↑", () => Move(-1)), ActionButton("↓", () => Move(1))), 10));
             }
             Head("Уведомления");
-            Number("CPU / GPU · °C   (0 = off)", o.Heat, 0, 120, v => o.Heat = (int)v);
-            Number("PC + monitors · W   (0 = off)", o.Limit, 0, 10000, v => o.Limit = (int)v);
+            Number("CPU / GPU · °C   (0 = выкл.)", o.Heat, 0, 120, v => o.Heat = (int)v);
+            Number("ПК и мониторы · Вт   (0 = выкл.)", o.Limit, 0, 10000, v => o.Limit = (int)v);
             Head("История");
             Add("Ежедневные копии", Row(-1, ActionButton("Сохранить", () => { if (!m.SaveBeforeChange()) return; System.Diagnostics.Process.Start("explorer.exe", "\"" + Path.Combine(dir, "Backups") + "\""); }), ActionButton("Импорт", m.Restore)));
             Head("Блок питания");
@@ -79,7 +79,7 @@ partial class MeterEngine
             Head("Shelly Plus / Gen 2+");
             var ip = new TextBox { PlaceholderText = "192.168.1.50", Text = o.Plug, Width = 160 };
             var info = Label(L("Только системный блок. Пустой IP отключает розетку.")); info.TextWrapping = TextWrapping.Wrap;
-            Add("LAN IPv4", Row(-1, ip, ActionButton("Применить", () => { if (ip.Text != "" && !ValidPlug(ip.Text)) { info.Text = "Invalid LAN IPv4"; return; } o.Plug = ip.Text; m.socket = -1; m.Persist(); info.Text = L("Сохранено"); }))); center.Children.Add(info);
+            Add("LAN IPv4", Row(-1, ip, ActionButton("Применить", () => { if (ip.Text != "" && !ValidPlug(ip.Text)) { info.Text = L("Неверный локальный IP"); return; } o.Plug = ip.Text; m.socket = -1; m.Persist(); info.Text = L("Сохранено"); }))); center.Children.Add(info);
         }
     }
     System.Windows.Forms.Form badge;

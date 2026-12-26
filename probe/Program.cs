@@ -37,9 +37,22 @@ try
                 }
                 catch { }
             view.Write(0, temp); view.Write(16, power); view.Write(20, gpu); view.Write(24, gt); view.Write(8, DateTime.UtcNow.Ticks);
-            owner.WaitForExit(2000);
+            for (int i = 0; i < 4 && !owner.WaitForExit(2000); i++)
+                if (!Idle.Check()) break;
         }
     }
     finally { pc.Close(); }
 }
 catch { }
+
+static class Idle
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool GetLastInputInfo(ref Info info);
+    struct Info { public uint size, time; }
+    public static bool Check()
+    {
+        var info = new Info { size=8 };
+        return GetLastInputInfo(ref info) && unchecked((uint)Environment.TickCount-info.time)>=300000;
+    }
+}

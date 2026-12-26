@@ -1,7 +1,7 @@
 ﻿[Setup]
 AppId=WattDesk.Native
 AppName=WattDesk
-AppVersion=2.2.1
+AppVersion=2.3.0
 DefaultDirName={autopf}\WattDesk
 DefaultGroupName=WattDesk
 ArchitecturesAllowed=x64
@@ -33,7 +33,7 @@ Name: "{userdesktop}\WattDesk"; Filename: "{app}\WattDesk.exe"; Tasks: desktop
 Name: "{userstartup}\WattDesk"; Filename: "{app}\WattDesk.exe"; Parameters: "--tray"; Tasks: startup
 [Run]
 Filename: "{app}\WattDesk.exe"; Description: "Открыть WattDesk"; Flags: postinstall nowait skipifsilent runasoriginaluser
-Filename: "{app}\WattDesk.exe"; Flags: nowait runasoriginaluser; Check: IsUpdate
+Filename: "{app}\WattDesk.exe"; Parameters: "--updated ""{srcexe}"""; Flags: nowait runasoriginaluser; Check: IsUpdate
 [Code]
 function IsUpdate: Boolean;
 begin
