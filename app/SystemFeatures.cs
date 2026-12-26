@@ -70,6 +70,18 @@ partial class MeterEngine
         }
         catch { fail = true; }
     }
+    bool SaveBeforeChange()
+    {
+        Accumulate();
+        SaveData();
+        if (!fail && File.Exists(file))
+        {
+            Snapshot(true);
+            if (!fail) return true;
+        }
+        MessageBox.Show(L("Не удалось создать резервную копию. Операция отменена."), "WattDesk");
+        return false;
+    }
     void Restore()
     {
         using var dlg = new OpenFileDialog { Filter = "WattDesk|*.wdbackup;*.txt", InitialDirectory = Path.Combine(dir, "Backups") };
@@ -83,7 +95,7 @@ partial class MeterEngine
             if (!codes.Contains(a[16]) || !codes.Contains(a[17]) || double.Parse(a[18], ci) > 100000 || !Valid(Array.IndexOf(codes, a[17]))) throw new Exception(); e.Paths = new(); a[22] = JsonSerializer.Serialize(e);
             if (JsonSerializer.Deserialize<System.Collections.Generic.SortedDictionary<DateTime, double[]>>(a[19]).Any(x => x.Value.Length != 2) || JsonSerializer.Deserialize<System.Collections.Generic.SortedDictionary<DateTime, double>>(a[20]) == null || !DateTime.TryParse(a[21], ci, 0, out _)) throw new Exception();
             if (MessageBox.Show(L("Заменить историю и настройки счётчика? Текущая история будет сохранена."), "WattDesk", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            Accumulate(); SaveData(); Snapshot(true); File.WriteAllLines(file + ".restore", a); File.Replace(file + ".restore", file, file + ".bak");
+            if (!SaveBeforeChange()) return; File.WriteAllLines(file + ".restore", a); File.Replace(file + ".restore", file, file + ".bak");
             Restart();
         }
         catch { MessageBox.Show(L("Не удалось импортировать файл.")); }
@@ -105,10 +117,16 @@ partial class MeterEngine
     }
     DateTime nextCheck; bool checking;
     public const string Repo = "Fikkich/WattDesk";
-    public const string VersionText = "2.2.0";
+    public const string VersionText = "2.2.1";
     async void CheckRelease(bool manual)
     {
-        if (checking || preview || clean) return;
+        if (preview || clean || quitting) return;
+        if (checking)
+        {
+            if (manual) MessageBox.Show(L("Проверка или загрузка уже выполняется."), "WattDesk");
+            return;
+        }
+        bool accepted = false;
         checking = true; nextCheck = DateTime.Now.AddHours(24);
         try
         {
@@ -116,7 +134,9 @@ partial class MeterEngine
             client.DefaultRequestHeaders.UserAgent.ParseAdd("WattDesk/" + VersionText);
             using var doc = JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases/latest"));
             var root = doc.RootElement; string tag = root.GetProperty("tag_name").GetString();
-            if (!Version.TryParse(tag.TrimStart('v'), out var version) || version <= new Version(VersionText))
+            if (quitting) return;
+            if (!Version.TryParse(tag.TrimStart('v'), out var version)) throw new InvalidDataException();
+            if (version <= new Version(VersionText))
             {
                 if (manual) MessageBox.Show(L("Установлена последняя версия."), "WattDesk"); return;
             }
@@ -125,14 +145,21 @@ partial class MeterEngine
             if (sha == null || !sha.StartsWith("sha256:") || sha.Length != 71) throw new Exception();
             var body = root.GetProperty("body").GetString() ?? "";
             if (MessageBox.Show(body.Substring(0, Math.Min(1400, body.Length)) + "\n\n" + L("Установить обновление?"), "WattDesk " + version, MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+            accepted = true;
+            ni.ShowBalloonTip(4000, "WattDesk", L("Загрузка обновления…"), ToolTipIcon.Info);
             string dest = Path.Combine(Path.GetTempPath(), "WattDesk-" + Guid.NewGuid() + ".exe");
             using (var input = await client.GetStreamAsync("https://github.com/" + Repo + "/releases/download/" + Uri.EscapeDataString(tag) + "/WattDesk-Setup-x64.exe"))
             using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true)) await input.CopyToAsync(output);
             using (var input = File.OpenRead(dest)) if (!Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(input)).Equals(sha.Substring(7), StringComparison.OrdinalIgnoreCase)) throw new Exception();
-            Accumulate(); SaveData(); if (fail) throw new Exception(); Snapshot(true);
+            if (quitting || !SaveBeforeChange()) return;
             Process.Start(new ProcessStartInfo(dest, "/VERYSILENT /NORESTART /UPDATE=1") { UseShellExecute = true }); Quit();
         }
-        catch { if (manual) MessageBox.Show(L("Не удалось проверить или установить обновление."), "WattDesk"); }
+        catch
+        {
+            if (!accepted) nextCheck = DateTime.Now.AddMinutes(30);
+            if (!quitting && (manual || accepted))
+                MessageBox.Show(L("Не удалось проверить или установить обновление."), "WattDesk");
+        }
         finally { checking = false; }
     }
 }

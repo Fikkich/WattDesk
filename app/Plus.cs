@@ -75,19 +75,23 @@ partial class MeterEngine
         }
         catch { }
     }
+    bool usingHelper;
     void Sensors()
     {
+        tempGpu = "—";
         try { if (init && nvmlDeviceGetHandleByIndex_v2(0, out var d) == 0 && nvmlDeviceGetTemperature(d, 0, out var v) == 0) tempGpu = v + " °C"; } catch { }
         if (hardware.StartsWith("Опред"))
         {
             BootLog(); var ram = Query("Win32_PhysicalMemory", "Capacity");
             hardware = string.Join("\n", Query("Win32_Processor", "Name").Concat(Query("Win32_VideoController", "Name")).Concat(Query("Win32_BaseBoard", "Product")).Concat(Query("Win32_DiskDrive", "Model"))) + L($"\nОЗУ   {ram.Sum(x => double.TryParse(x, out double n) ? n : 0) / 1073741824:0} ГБ   ·   модулей: {ram.Count}");
         }
-        if (ReadCpu()) return;
-        if (tick % 5 == 0)
+        if (ReadCpu()) { usingHelper = true; return; }
+        if (usingHelper)
+            tempCpu = L("нет датчика");
+        if (usingHelper || tick % 5 == 0)
         {
             tempCpu = L("нет датчика");
-            foreach (string ns in new[] { "LibreHardwareMonitor", "OpenHardwareMonitor" })
+            usingHelper = false; foreach (string ns in new[] { "LibreHardwareMonitor", "OpenHardwareMonitor" })
             {
                 try { using var s = new ManagementObjectSearcher(@"root\" + ns, "SELECT * FROM Sensor WHERE SensorType='Temperature'"); using var rows = s.Get(); foreach (ManagementObject r in rows) if (r["Name"].ToString().Contains("CPU Package") && r["Value"] != null) { tempCpu = $"{r["Value"]:0} °C"; return; } } catch { }
             }
@@ -181,4 +185,3 @@ partial class MeterEngine
         var a = Screen.FromPoint(Cursor.Position).WorkingArea; quick.Location = new Point(a.Right - quick.Width - 12, a.Bottom - quick.Height - 12); Numbers(); quick.Show(); quick.Activate();
     }
 }
-

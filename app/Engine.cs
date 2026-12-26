@@ -123,6 +123,15 @@ partial class MeterEngine : Form
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(824, 636);
         try { if (File.Exists(prefs)) opt = JsonSerializer.Deserialize<Options>(File.ReadAllText(prefs)) ?? new(); } catch { }
         if (!preview) language = opt.Lang;
+        if (opt.Order is not { Length: 5 } || !System.Linq.Enumerable.SequenceEqual(System.Linq.Enumerable.OrderBy(opt.Order, x => x), new[] {0,1,2,3,4}))
+            opt.Order = new[] {0,1,2,3,4};
+        if (opt.Scale is not { Length: 5 } || Array.Exists(opt.Scale, x => x < .79 || x > 1.21))
+            opt.Scale = new double[]{1,1,1,1,1};
+        if (opt.Hidden is not { Length: 5 } || Array.TrueForAll(opt.Hidden, x => x)) opt.Hidden = new bool[5];
+        if (opt.Efficiency is not { Length: 4 } || Array.Exists(opt.Efficiency, x => x < 1 || x > 100))
+            opt.Efficiency = new double[]{83,89,91,87};
+        opt.Rated = Math.Clamp(opt.Rated, 50, 5000);
+        opt.Style = Math.Clamp(opt.Style, 0, 3);
         if (!File.Exists(file)) measured = DateTime.Now; RecoverTime(); InitRates(); Bill(); logo = new Icon(Path.Combine(AppContext.BaseDirectory, "Watt.ico"), 32, 32);
         Icon = logo; ni.Icon = logo; ni.Text = "WattDesk"; ni.Visible = !preview;
         var menu = new ContextMenuStrip(); menu.Items.Add(L("Открыть WattDesk"), null, (o, e) => Reveal()); menu.Items.Add(L("Изменить тариф"), null, (o, e) => Tariff()); menu.Items.Add(L("Выход"), null, (o, e) => Quit());

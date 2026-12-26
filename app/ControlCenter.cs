@@ -58,7 +58,8 @@ partial class MeterEngine
             foreach (int id in o.Order)
             {
                 var show = new CheckBox { Content = L(labels[id]), IsChecked = !o.Hidden[id] };
-                show.Click += (s, e) => { o.Hidden[id] = show.IsChecked != true; Arrange(); m.Persist(); };
+                show.Click += (s, e) => { if (show.IsChecked != true && o.Hidden.Count(x => x) >= 4) { show.IsChecked = true; return; }
+                    o.Hidden[id] = show.IsChecked != true; Arrange(); m.Persist(); };
                 var size = new ComboBox { ItemsSource = new[] { "80%", "100%", "120%" }, SelectedIndex = (int)Math.Round(5 * (o.Scale[id] - .8)) };
                 size.SelectionChanged += (s, e) => { if (size.SelectedIndex >= 0) { o.Scale[id] = .8 + .2 * size.SelectedIndex; Arrange(); m.Persist(); } };
                 void Move(int by) { int n = Array.IndexOf(o.Order, id); if (n + by < 0 || n + by >= 5) return; (o.Order[n], o.Order[n + by]) = (o.Order[n + by], o.Order[n]); Arrange(); m.Persist(); Center(); }
@@ -68,7 +69,7 @@ partial class MeterEngine
             Number("CPU / GPU · °C   (0 = off)", o.Heat, 0, 120, v => o.Heat = (int)v);
             Number("PC + monitors · W   (0 = off)", o.Limit, 0, 10000, v => o.Limit = (int)v);
             Head("История");
-            Add("Ежедневные копии", Row(-1, ActionButton("Сохранить", () => { m.SaveData(); m.Snapshot(true); System.Diagnostics.Process.Start("explorer.exe", "\"" + Path.Combine(dir, "Backups") + "\""); }), ActionButton("Импорт", m.Restore)));
+            Add("Ежедневные копии", Row(-1, ActionButton("Сохранить", () => { if (!m.SaveBeforeChange()) return; System.Diagnostics.Process.Start("explorer.exe", "\"" + Path.Combine(dir, "Backups") + "\""); }), ActionButton("Импорт", m.Restore)));
             Head("Блок питания");
             var model = new TextBox { Width = 260, Text = o.Supply, PlaceholderText = "PSU" };
             model.TextChanged += (s, e) => { o.Supply = model.Text; m.Persist(); }; Add("Модель", model);
