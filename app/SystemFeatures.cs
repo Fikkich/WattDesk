@@ -118,7 +118,7 @@ partial class MeterEngine
     }
     DateTime nextCheck; bool checking;
     public const string Repo = "Fikkich/WattDesk";
-    public const string VersionText = "2.3.0";
+    public const string VersionText = "2.3.1";
     async void CheckRelease(bool manual)
     {
         if (preview || clean || quitting) return;

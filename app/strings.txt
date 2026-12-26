@@ -195,3 +195,6 @@ WattDesk • датчик недоступен|WattDesk • датчик нед�
 Неверный локальный IP|Некоректна локальна IP-адреса|Invalid LAN IPv4
 ПК и мониторы|ПК та монітори|PC and displays
 выкл.|вимк.|off
+Встроенная • учёт в CPU|Вбудована • облік у CPU|Integrated • counted with CPU
+Дискретная|Дискретна|Dedicated
+На одну дискретную GPU без датчика|На одну дискретну GPU без датчика|Per dedicated GPU without a sensor

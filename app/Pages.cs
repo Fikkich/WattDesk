@@ -19,7 +19,7 @@ partial class MeterEngine
             int i = 0; foreach (var t in tabs) nav.MenuItems.Add(new NavigationViewItem { Content = t, Icon = Glyph(new[] { "\uE71D", "\uE787", "\uE823", "\uE950" }[i++], 0x68bff1) });
             nav.MenuItems.Add(new NavigationViewItem { Content = L(L("Управление")), Icon = Glyph("\uE9E9", 0x62cefb) });
             var theme = new ComboBox { Items = { L("Как в Windows"), L("Светлая"), L("Тёмная") }, SelectedIndex = m.extra.Theme };
-            var widget = new ToggleSwitch { IsOn = m.extra.Widget, OnContent="",OffContent="" }; var icon = new ToggleSwitch { IsOn = m.extra.Digits, OnContent="",OffContent="" };
+            var widget = new ToggleSwitch { IsOn = m.extra.Widget, OnContent = "", OffContent = "" }; var icon = new ToggleSwitch { IsOn = m.extra.Digits, OnContent = "", OffContent = "" };
             var alpha = new Slider { Minimum = 35, Maximum = 100, Value = m.extra.Alpha, Width = 140 };
             settings.Children.Add(Card(Row(0, Label(L("Оформление")), theme)));
             settings.Children.Add(Card(Row(0, Label(L("Ватты в трее")), icon)));
@@ -35,14 +35,14 @@ partial class MeterEngine
                 settings.Children.Add(Card(Row(0, Label(name), box, Label(L("Вт")))));
             }
             Field(L("CPU без датчика"), m.extra.CpuFallback, v => m.extra.CpuFallback = v);
-            Field(L("GPU без датчика • 0 для встроенной"), m.extra.GpuFallback, v => m.extra.GpuFallback = v);
+            Field(L("На одну дискретную GPU без датчика"), m.extra.GpuFallback, v => m.extra.GpuFallback = v);
             Field(L("Один экран"), m.extra.ScreenWatts, v => m.extra.ScreenWatts = (int)v);
             var connect = new Button { Content = L("Подключить аппаратные датчики (UAC)") };
             connect.Click += (o, e) => { m.requested = false; m.ReadCpu(true); }; settings.Children.Add(connect);
             if (!preview && !clean)
             {
                 var startup = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "WattDesk.lnk");
-                var auto = new ToggleSwitch { IsOn = System.IO.File.Exists(startup), OnContent="",OffContent="" };
+                var auto = new ToggleSwitch { IsOn = System.IO.File.Exists(startup), OnContent = "", OffContent = "" };
                 var msg = Label(L("Запускать при входе в Windows"));
                 auto.Toggled += (o, e) =>
                 {
@@ -89,7 +89,17 @@ partial class MeterEngine
             }
             if (page == 6)
             {
-                Info(thermal.Text); more.Children.Add(Card(Label(m.hardware.StartsWith("Опред") ? L(m.hardware) : m.hardware)));
+                Info(thermal.Text);
+                for (int j = 0; j < m.graphics.Length; j++)
+                {
+                    var gpu = m.graphics[j];
+                    var heat = gpu.Temperature > 0 ? $"   ·   {gpu.Temperature:0} °C" : "";
+                    double kwh = 0;
+                    m.extra.CardKwh?.TryGetValue(m.CardId(j), out kwh);
+                    var detail = gpu.Integrated ? L("Встроенная • учёт в CPU") : L("Дискретная") + "  ·  " + kwh.ToString("N4") + " " + L("кВт·ч");
+                    Entry($"GPU {j + 1}   {gpu.Name}", detail + heat, gpu.Integrated ? "—" : (gpu.Estimate ? "≈ " : "") + W(gpu.Watts));
+                }
+                more.Children.Add(Card(Label(m.hardware.StartsWith("Опред") ? L(m.hardware) : m.hardware)));
                 Info(L("С обновления • мощность из розетки и энергия компонентов до потерь БП"));
                 if (data.TryGetValue("T", out var v))
                 {
@@ -144,7 +154,7 @@ partial class MeterEngine
         }
         void Live()
         {
-            thermal.Text = L($"CPU   {m.tempCpu}     •     GPU   {m.tempGpu}     •     Экранов   {m.monitors / Math.Max(1, m.extra.ScreenWatts)}") + (m.opt.Plug == "" ? "" : m.Real ? "  ·  Shelly ✓" : "  ·  Shelly " + L("Нет связи"));
+            thermal.Text = L($"CPU   {m.tempCpu}     •     GPU   {m.tempGpu}     •     Экранов   {m.displayCount}") + (m.opt.Plug == "" ? "" : m.Real ? "  ·  Shelly ✓" : "  ·  Shelly " + L("Нет связи"));
             if (page >= 3 && page < 7 && AppWindow.IsVisible && (page != 4 || m.tick % 5 == 1)) More();
             if (VisibleNow && page == 0)
             {

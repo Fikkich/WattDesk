@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Linq;
 using System;
 using System.Windows.Forms;
 using System.Management;
@@ -37,16 +38,6 @@ partial class MeterEngine : Form
         return -1;
     }
     static bool init;
-    static double gpu()
-    {
-        try
-        {
-            if (!init) init = nvmlInit_v2() == 0;
-            IntPtr d; uint p; if (init && nvmlDeviceGetHandleByIndex_v2(0, out d) == 0 && nvmlDeviceGetPowerUsage(d, out p) == 0 && p < 600000) return p / 1000.0;
-        }
-        catch { }
-        return -1;
-    }
     [STAThread]
     static void Main(string[] args)
     {
@@ -81,8 +72,8 @@ partial class MeterEngine : Form
     Icon logo;
     System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     IntPtr reg;
-    double c = -1, g = -1, rate = 4.32, all, money, today, cost, prev = -1, lastMonitor = 50;
-    int monitors = 50;
+    double c = -1, g = -1, rate = 4.32, all, money, today, cost, prev = -1, lastMonitor = 0;
+    int monitors;
     string day = DateTime.Now.ToString("yyyyMMdd", ci), since = DateTime.Now.ToString("dd.MM.yyyy", ci);
     bool quitting, fail, busy;
     ulong last;
@@ -122,16 +113,17 @@ partial class MeterEngine : Form
         AutoScaleMode = AutoScaleMode.None; Text = "WattDesk"; BackColor = Clr(0x202020); ForeColor = Color.White; DoubleBuffered = true;
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(824, 636);
         try { if (File.Exists(prefs)) opt = JsonSerializer.Deserialize<Options>(File.ReadAllText(prefs)) ?? new(); } catch { }
-        if (!preview) language = opt.Lang; else opt.Lang=language;
-        if (opt.Order is not { Length: 5 } || !System.Linq.Enumerable.SequenceEqual(System.Linq.Enumerable.OrderBy(opt.Order, x => x), new[] {0,1,2,3,4}))
-            opt.Order = new[] {0,1,2,3,4};
+        if (!preview) language = opt.Lang; else opt.Lang = language;
+        if (opt.Order is not { Length: 5 } || !System.Linq.Enumerable.SequenceEqual(System.Linq.Enumerable.OrderBy(opt.Order, x => x), new[] { 0, 1, 2, 3, 4 }))
+            opt.Order = new[] { 0, 1, 2, 3, 4 };
         if (opt.Scale is not { Length: 5 } || Array.Exists(opt.Scale, x => x < .79 || x > 1.21))
-            opt.Scale = new double[]{1,1,1,1,1};
+            opt.Scale = new double[] { 1, 1, 1, 1, 1 };
         if (opt.Hidden is not { Length: 5 } || Array.TrueForAll(opt.Hidden, x => x)) opt.Hidden = new bool[5];
         if (opt.Efficiency is not { Length: 4 } || Array.Exists(opt.Efficiency, x => x < 1 || x > 100))
-            opt.Efficiency = new double[]{83,89,91,87};
+            opt.Efficiency = new double[] { 83, 89, 91, 87 };
         opt.Rated = Math.Clamp(opt.Rated, 50, 5000);
         opt.Style = Math.Clamp(opt.Style, 0, 3);
+        monitors = Screens(); lastMonitor = monitors;
         if (!File.Exists(file)) measured = DateTime.Now; RecoverTime(); InitRates(); Bill(); logo = new Icon(Path.Combine(AppContext.BaseDirectory, "Watt.ico"), 32, 32);
         Icon = logo; ni.Icon = logo; ni.Text = "WattDesk"; ni.Visible = !preview; AfterUpdate();
         var menu = new ContextMenuStrip(); menu.Items.Add(L("Открыть WattDesk"), null, (o, e) => Reveal()); menu.Items.Add(L("Изменить тариф"), null, (o, e) => Tariff()); menu.Items.Add(L("Выход"), null, (o, e) => Quit());
@@ -150,6 +142,7 @@ partial class MeterEngine : Form
     protected override void OnResize(EventArgs e) { base.OnResize(e); if (WindowState == FormWindowState.Minimized) Hide(); }
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x7e) { nextDisplayCheck = 0; refreshDevices = 0; nextSample = 0; }
         if (m.Msg == 0x218 && m.WParam.ToInt32() == 0x8013 && m.LParam != IntPtr.Zero) { Accumulate(); off = Marshal.ReadInt32(m.LParam, 20) == 0; monitors = Screens(); lastMonitor = monitors; }
         if (m.Msg == 0x11 || m.Msg == 0x16 || (m.Msg == 0x218 && m.WParam.ToInt32() == 4)) { Accumulate(); SaveData(); session = ""; prev = -1; }
         base.WndProc(ref m);
@@ -187,12 +180,14 @@ partial class MeterEngine : Form
         if (busy) return; busy = true;
         ThreadPool.QueueUserWorkItem(o =>
         {
-            double a = -1, b = -1; try { if (!clean) { a = cpu(); b = gpu(); Sensors(); Plug(); if (a < 0) a = altC; if (b < 0) b = altG; } } catch { }
+            double a = -1; CardPower[] cards = Array.Empty<CardPower>(); try { if (!clean) { a = cpu(); Sensors(); cards = ReadGraphics(); Plug(); if (a < 0) a = altC; } } catch { }
             try
             {
                 BeginInvoke((Action)(() =>
                 {
-                    if (quitting) return; busy = false; estC = !double.IsFinite(a) || a <= 0; estG = !double.IsFinite(b) || b < 0; c = estC ? extra.CpuFallback : a; g = estG ? extra.GpuFallback : b; monitors = Screens(); Accumulate(); Numbers(); BackgroundWork(); if (lastWrite == 0 || Environment.TickCount64 - lastWrite >= (idlePolling ? 60000 : 30000)) { lastWrite = Environment.TickCount64; SaveData(); }
+                    if (quitting) return; busy = false; estC = !double.IsFinite(a) || a <= 0; graphics = cards; estG = cards.Length == 0 || cards.Any(v => v.Estimate); c = estC ? extra.CpuFallback : a; g = cards.Length == 0 ? extra.GpuFallback : cards.Sum(v => v.Watts);
+                    double hottest = cards.Select(v => v.Temperature).DefaultIfEmpty(-1).Max();
+                    tempGpu = hottest > 0 ? $"{hottest:0} °C" : "—"; monitors = Screens(); Accumulate(); Numbers(); BackgroundWork(); if (lastWrite == 0 || Environment.TickCount64 - lastWrite >= (idlePolling ? 60000 : 30000)) { lastWrite = Environment.TickCount64; SaveData(); }
                     hist.Add((float)(prev < 0 ? 0 : prev + monitors)); if (hist.Count > 100) hist.RemoveAt(0);
                     if (!clean) RefreshRates();
                     ni.Text = prev < 0 ? L("WattDesk • датчик недоступен") : L($"{prev + monitors:F0} Вт  •  сегодня {Cash(cost)}  •  всего {Cash(money)}");

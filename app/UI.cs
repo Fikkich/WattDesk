@@ -32,6 +32,7 @@ partial class MeterEngine
         StackPanel home = new() { Spacing = 10 }, settings = new() { Spacing = 6 };
         ScrollViewer scroll = new() { Padding = new Thickness(24, 8, 24, 24) };
         TextBlock power = Label("", 34), hour = Label("", 16), pc = Label(""), status = Label("", 13), tariff = Label("", 13);
+        TextBlock gpuTitle, screenTitle;
         TextBlock[] watts = new TextBlock[8], sums = new TextBlock[2], energy = new TextBlock[2];
         ProgressBar[] bars = new ProgressBar[8];
         NumberBox[] fields = new NumberBox[6];
@@ -90,7 +91,7 @@ partial class MeterEngine
             int[] colors = { 0x60cdff, 0x98da64, 0xc4a2ff, 0x4cdac4, 0xb7c8de, 0x67caff, 0xffbe58, 0x71d1ff };
             for (int i = 0; i < 8; i++)
             {
-                var title = Label(names[i]); title.Width = 168;
+                var title = Label(names[i]); if (i == 1) gpuTitle = title; if (i == 7) screenTitle = title; title.Width = 168;
                 bars[i] = new ProgressBar { Maximum = 1, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush(colors[i]) };
                 watts[i] = new TextBlock { Width = 95, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                 var row = Row(2, Svg("i" + i, 21), title, bars[i], watts[i]); row.Height = 36; list.Children.Add(row);
@@ -175,10 +176,13 @@ partial class MeterEngine
         public void Update()
         {
             Memory(); Live(); DrawStats();
+            screenTitle.Text = names[7] + " × " + m.displayCount;
+            int discrete = m.graphics.Count(x => !x.Integrated);
+            gpuTitle.Text = discrete > 1 ? "GPU × " + discrete : discrete == 0 && m.graphics.Length > 0 ? "iGPU · CPU" : names[1];
             double total = m.prev < 0 ? -1 : m.prev + m.monitors;
             power.Text = total < 0 ? "—" : (m.Real ? "" : "≈ ") + W(total); pc.Text = L("Только ПК   ") + W(m.prev); hour.Text = total < 0 ? L("Ожидание датчиков") : m.Cash(total * m.rate / 1000) + L(" / ч");
             double[] vs = { m.c, m.g, m.cfg[0], m.cfg[1], m.cfg[2], m.cfg[3], m.Real ? -1 : m.prev * (1 - m.Efficiency / 100), m.monitors };
-            for (int i = 0; i < 8; i++) { watts[i].Text = ((i > 1 || i == 0 && m.estC || i == 1 && m.estG) && vs[i] > 0 ? "≈ " : "") + W(vs[i]); bars[i].Value = total > 0 ? Math.Max(0, vs[i] / total) : 0; }
+            for (int i = 0; i < 8; i++) { watts[i].Text = ((i > 1 || i == 0 && m.estC || i == 1 && m.estG) && vs[i] > 0 ? "≈ " : "") + W(vs[i]); if (i == 1 && discrete == 0 && m.graphics.Length > 0) watts[i].Text = "—"; bars[i].Value = total > 0 ? Math.Max(0, vs[i] / total) : 0; }
             for (int i = 0; i < 2; i++) { sums[i].Text = m.Cash(i == 0 ? m.cost : m.money); energy[i].Text = (i == 0 ? m.today : m.all).ToString("0.00000") + L(" кВт·ч"); }
             tariff.Text = L("Тариф за кВт·ч\n") + m.Cash(m.rate);
             sourceLink.Visibility = m.currency is 1 or 2 || m.billing is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;

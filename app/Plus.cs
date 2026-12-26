@@ -13,6 +13,7 @@ partial class MeterEngine
     {
         public Dictionary<string, string> Paths { get; set; } = new(); public int Interval { get; set; } = 3;
         public Dictionary<string, double[]> Data { get; set; } = new();
+        public Dictionary<string, double> CardKwh { get; set; } = new();
         public double CpuFallback { get; set; } = 35;
         public double GpuFallback { get; set; } = 20;
         public int ScreenWatts { get; set; } = 25;
@@ -45,6 +46,13 @@ partial class MeterEngine
         var end = DateTime.Now;
         if (session == "") session = "S" + end.AddSeconds(-dt).ToString("yyyyMMddHHmmss");
         string active = Active();
+        extra.CardKwh ??= new();
+        for (int j = 0; j < graphics.Length; j++)
+        {
+            if (graphics[j].Integrated) continue;
+            string key = CardId(j);
+            extra.CardKwh[key] = extra.CardKwh.GetValueOrDefault(key) + Energy(graphics[j].Watts, dt);
+        }
         var t = end.AddSeconds(-dt);
         while (t < end)
         {
@@ -83,8 +91,6 @@ partial class MeterEngine
     bool usingHelper;
     void Sensors()
     {
-        tempGpu = "—";
-        try { if (init && nvmlDeviceGetHandleByIndex_v2(0, out var d) == 0 && nvmlDeviceGetTemperature(d, 0, out var v) == 0) tempGpu = v + " °C"; } catch { }
         if (hardware.StartsWith("Опред"))
         {
             BootLog(); var ram = Query("Win32_PhysicalMemory", "Capacity");
@@ -104,19 +110,25 @@ partial class MeterEngine
     }
 
     bool requested;
-    double altC = -1, altG = -1;
+    double altC = -1;
     bool ReadCpu(bool manual = false)
     {
-        altC = altG = -1;
+        altC = -1; helperCards = new();
         if (preview) return false;
         try
         {
             using var map = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting(@"Local\WattDeskTemp" + Environment.ProcessId, System.IO.MemoryMappedFiles.MemoryMappedFileRights.Read);
-            using var view = map.CreateViewAccessor(0, 32, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
+            using var view = map.CreateViewAccessor(0, 0, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
             float v = view.ReadSingle(0);
-            if (Math.Abs(DateTime.UtcNow.Ticks - view.ReadInt64(8)) < 100000000)
+            long stamp = view.ReadInt64(8); if (Math.Abs(DateTime.UtcNow.Ticks - stamp) < 100000000)
             {
-                altC = view.ReadSingle(16); altG = view.ReadSingle(20); var gt = view.ReadSingle(24); if (gt > 0 && gt < 130) tempGpu = $"{gt:0} °C";
+                altC = view.ReadSingle(16);
+                int size = view.ReadInt32(20);
+                if (size > 0 && size <= 65504 && view.Capacity >= size + 32)
+                {
+                    var bytes = new byte[size]; view.ReadArray(32, bytes, 0, size);
+                    if (view.ReadInt64(8) == stamp) helperCards = System.Text.Json.JsonSerializer.Deserialize<List<Reading>>(bytes) ?? new();
+                }
                 if (v > 0 && v < 125) { tempCpu = $"{v:0} °C"; return true; }
             }
         }
@@ -140,7 +152,7 @@ partial class MeterEngine
         return false;
     }
     bool off;
-    int Screens() => off ? 0 : Screen.AllScreens.Length * extra.ScreenWatts;
+
     Form widget, quick; Label small, big;
     Icon digits; string lastDigits;
     void Numbers()

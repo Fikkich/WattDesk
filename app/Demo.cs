@@ -6,7 +6,7 @@ partial class MeterEngine
         var now = DateTime.Today;
         since = now.AddDays(-64).ToString("dd.MM.yyyy", ci);
         day = now.ToString("yyyyMMdd", ci);
-        tempCpu = "52 °C"; tempGpu = "59 °C"; c = 43; g = 112; monitors = 50; prev = Wall();
+        tempCpu = "52 °C"; tempGpu = "59 °C"; c = 43; g = 112; displayCount=2;monitors = 50; prev = Wall();
         var rng = new Random(72); rate = 4.32; extra.Theme = 2;
         for (int i = 64; i >= 0; i--)
         {
