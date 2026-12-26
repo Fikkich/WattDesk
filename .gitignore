@@ -1,0 +1,11 @@
+bin/
+obj/
+out/
+*.exe
+*.pdb
+*.log
+*.wdbackup*
+usage.*
+options.json
+*.user
+.vs/
