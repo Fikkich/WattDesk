@@ -16,6 +16,6 @@ partial class MeterEngine
             days[d] = new[] { energy, energy * rate }; all += energy; money += energy * rate; today = energy; cost = energy * rate; uptime[d] = energy * 14000;
         }
         for (int i = 0; i < 100; i++) hist.Add((float)(150 + 55 * Math.Sin(i * .17) + 32 * rng.NextDouble() + (i > 45 && i < 85 ? 100 : 0)));
-        for (int i = 0; i < 24; i++) extra.Data["H" + now.AddHours(i).ToString("yyyyMMddHH")] = new[] { i < 8 ? 0 : rng.NextDouble() * .2 };
+        for (int i = 0; i < 24; i++) extra.Data["H" + now.AddHours(i).ToString("yyyyMMddHH")] = new[] { i < 8 ? 0 : rng.NextDouble() * .2, 0, 0, 0, 0, 0, 0, 0, 0 };
     }
 }

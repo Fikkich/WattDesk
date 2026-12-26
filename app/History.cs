@@ -26,7 +26,7 @@ partial class MeterEngine
     }
     void Record() => days[Current] = new[] { today, cost };
     void WriteLedger(List<string> lines) { Record(); lines.Add(codes[billing]); lines.Add(price.ToString("R", ci)); lines.Add(JsonSerializer.Serialize(days)); lines.Add(JsonSerializer.Serialize(uptime)); lines.Add(measured.ToString("O", ci)); }
-    void Bill() { if (Valid(billing)) rate = price * fx[billing]; }
+
     double[] Sum(DateTime start, DateTime end)
     {
         double k = 0, v = 0; foreach (var d in days) { if (d.Key >= end) break; if (d.Key >= start) { k += d.Value[0]; v += d.Value[1]; } }
@@ -76,7 +76,7 @@ partial class MeterEngine
             next.IsEnabled = offset > 0; back.IsEnabled = left > m.First;
             var values = Enumerable.Range(lo, n).Select(i => m.Sum(Step(i), Step(i + 1))).ToArray();
             double H(int j) => m.Hours(Step(lo + j), Step(lo + j + 1));
-            double Value(int j) => unit switch { 1 => values[j][1] / m.fx[m.currency], 2 => H(j), 3 => H(j) > 0 ? values[j][0] / H(j) : 0, _ => values[j][0] };
+            double Value(int j) => unit switch { 1 => values[j][1], 2 => H(j), 3 => H(j) > 0 ? values[j][0] / H(j) : 0, _ => values[j][0] };
             double peak = Math.Max(.000001, Enumerable.Range(0, n).Max(Value));
             plot.Children.Clear(); plot.ColumnDefinitions.Clear();
             for (int j = 0; j < n; j++)

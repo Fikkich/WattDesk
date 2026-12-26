@@ -13,6 +13,8 @@ partial class MeterEngine
     {
         public Dictionary<string, string> Paths { get; set; } = new(); public int Interval { get; set; } = 3;
         public Dictionary<string, double[]> Data { get; set; } = new();
+        public bool DirectTariff { get; set; }
+        public Dictionary<string, Dictionary<string,double>> Expenses { get; set; } = new();
         public Dictionary<string, double> CardKwh { get; set; } = new();
         public double CpuFallback { get; set; } = 35;
         public double GpuFallback { get; set; } = 20;

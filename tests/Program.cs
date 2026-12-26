@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 partial class MeterEngine{
     static bool init=false;
     bool off=false;
-    readonly (int ScreenWatts,double GpuFallback) extra=(25,20);
+    readonly TestProfile extra = new();
     static List<string> Query(string type,string field)=>throw new Exception("DXCore unavailable");
     [DllImport("nvml.dll")] static extern int nvmlInit_v2();
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetHandleByIndex_v2(uint id,out IntPtr dev);
@@ -16,6 +16,7 @@ partial class MeterEngine{
             || ValidRecord("T", new double[8]) || ValidRecord("Agame",null)
             || ValidRecord("T", [0,0,0,0,0,0,0,0,double.NaN])) throw new Exception("History validation");
         Console.WriteLine("History validation passed");
+        new MeterEngine().TestTariff();
         var meter = new MeterEngine();
         meter.UpdateActivity(true, 123, 3, 0);
         meter.UpdateActivity(true, 0, 3, 3000);

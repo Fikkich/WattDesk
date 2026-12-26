@@ -94,7 +94,7 @@ partial class MeterEngine
             var a = File.ReadAllLines(path); if (a.Length != 23 || !DateTime.TryParseExact(a[3], "yyyyMMdd", ci, 0, out _) || !DateTime.TryParseExact(a[6], "dd.MM.yyyy", ci, 0, out _)) throw new Exception();
             foreach (int i in new[] { 0, 1, 2, 4, 5, 10, 11, 12, 13, 14, 18 }) if (!double.TryParse(a[i], System.Globalization.NumberStyles.Float, ci, out double n) || !double.IsFinite(n) || n < 0) throw new Exception();
             var e = JsonSerializer.Deserialize<Extra>(a[22]); if (e.Data.Any(x => !ValidRecord(x.Key, x.Value)) || e.Theme < 0 || e.Theme > 2 || e.Interval < 1 || e.Interval > 15 || e.Alpha < 35 || e.Alpha > 100) throw new Exception();
-            if (!codes.Contains(a[16]) || !codes.Contains(a[17]) || double.Parse(a[18], ci) > 100000 || !Valid(Array.IndexOf(codes, a[17]))) throw new Exception(); e.Paths = new(); a[22] = JsonSerializer.Serialize(e);
+            if (!codes.Contains(a[16]) || !codes.Contains(a[17]) || double.Parse(a[18], ci) > 100000) throw new Exception(); e.Paths = new(); a[22] = JsonSerializer.Serialize(e);
             if (JsonSerializer.Deserialize<System.Collections.Generic.SortedDictionary<DateTime, double[]>>(a[19]).Any(x => x.Value.Length != 2) || JsonSerializer.Deserialize<System.Collections.Generic.SortedDictionary<DateTime, double>>(a[20]) == null || !DateTime.TryParse(a[21], ci, 0, out _)) throw new Exception();
             if (MessageBox.Show(L("Заменить историю и настройки счётчика? Текущая история будет сохранена."), "WattDesk", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             if (!SaveBeforeChange()) return; File.WriteAllLines(file + ".restore", a); File.Replace(file + ".restore", file, file + ".bak");
@@ -119,7 +119,7 @@ partial class MeterEngine
     }
     DateTime nextCheck; bool checking;
     public const string Repo = "Fikkich/WattDesk";
-    public const string VersionText = "2.3.2";
+    public const string VersionText = "2.3.3";
     async void CheckRelease(bool manual)
     {
         if (preview || clean || quitting) return;

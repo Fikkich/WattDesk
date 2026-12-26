@@ -31,11 +31,11 @@ partial class MeterEngine
         NavigationView nav = new() { PaneDisplayMode = NavigationViewPaneDisplayMode.Left, OpenPaneLength = 225, IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed, IsSettingsVisible = false, IsPaneToggleButtonVisible = false };
         StackPanel home = new() { Spacing = 10 }, settings = new() { Spacing = 6 };
         ScrollViewer scroll = new() { Padding = new Thickness(24, 8, 24, 24) };
-        TextBlock power = Label("", 34), hour = Label("", 16), pc = Label(""), status = Label("", 13), tariff = Label("", 13);
+        TextBlock power = Label("", 34), hour = Label("", 16), pc = Label(""), status = Label("", 13);
         TextBlock gpuTitle, screenTitle;
         TextBlock[] watts = new TextBlock[8], sums = new TextBlock[2], energy = new TextBlock[2];
         ProgressBar[] bars = new ProgressBar[8];
-        NumberBox[] fields = new NumberBox[6];
+        NumberBox[] fields = new NumberBox[5];
         Microsoft.UI.Xaml.Shapes.Polyline line = new() { Stroke = Brush(0x65d4ff), StrokeThickness = 2, Height = 56, Width = 160 };
         static SolidColorBrush Brush(int v) => new(Windows.UI.Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v));
         static TextBlock Label(string text, int size = 14, double opacity = 1) => new() { Text = text, FontSize = size, Opacity = opacity, VerticalAlignment = VerticalAlignment.Center, FontWeight = size >= 20 ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal };
@@ -48,9 +48,7 @@ partial class MeterEngine
         }
         static FontIcon Glyph(string s, int color) => new() { Glyph = s, FontSize = 18, Foreground = Brush(color) };
         string[] names = { L("Процессор"), L("Видеокарта"), L("Материнская плата"), L("Оперативная память"), L("Накопители"), L("Вентиляторы"), L("Потери блока питания"), L("Мониторы") };
-        HyperlinkButton sourceLink = new() { Content = "ExchangeRate-API", NavigateUri = new Uri("https://www.exchangerate-api.com/"), Padding = new Thickness(0), Visibility = Visibility.Collapsed };
         ComboBox choose = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-        TextBlock quote = Label("", 12, .8);
         static Image Svg(string name, int size) => new() { Source = new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri(Path.Combine(AppContext.BaseDirectory, name + ".svg"))) { RasterizePixelWidth = size * 3 }, Width = size, Height = size };
         public Dashboard(MeterEngine engine)
         {
@@ -67,20 +65,21 @@ partial class MeterEngine
 
             var brand = Row(1, Svg("Watt", 34), Label("WattDesk", 21)); brand.Margin = new Thickness(15, 22, 0, 24); nav.PaneHeader = brand;
             var footer = new StackPanel { Spacing = 8, Margin = new Thickness(15, 0, 15, 20) };
-            footer.Children.Add(Row(1, Glyph("\uE8C7", 0x7adcff), Label(L("Валюта"), 14)));
+            footer.Children.Add(Row(1, Glyph("\uE8C7", 0x7adcff), Label(L("Цена за 1 кВт·ч"))));
+            var quickPrice = new TextBox { Text = m.PriceText, MaxLength = 18 };
+            var settingPrice = new TextBox { Text = quickPrice.Text, MaxLength = 18, Width = 120 };
+            footer.Children.Add(quickPrice);
+            footer.Children.Add(choose);
+            nav.PaneFooter = footer;
             for (int i = 0; i < codes.Length; i++) choose.Items.Add(codes[i] + "   " + signs[i]);
             choose.SelectedIndex = m.currency;
-            choose.SelectionChanged += (o, e) => { int i = choose.SelectedIndex; if (i < 0) return; if (!m.Valid(i)) { choose.SelectedIndex = 0; m.RefreshRates(); quote.Text = L("Нет курса"); return; } m.currency = i; if (i != 0) m.RefreshRates(); m.SaveData(); Update(); };
-            footer.Children.Add(choose); quote.TextWrapping = TextWrapping.Wrap; footer.Children.Add(quote); footer.Children.Add(sourceLink);
-            footer.Children.Add(new Border { Height = 1, Background = Brush(0x454545), Margin = new Thickness(0, 6, 0, 6) });
-            footer.Children.Add(tariff); nav.PaneFooter = footer;
             nav.Content = scroll;
             nav.SelectionChanged += (s, e) =>
             {
                 page = s.MenuItems.IndexOf(s.SelectedItem); Memory(); if (page != 0) StopMotion(); if (page == 7) { nav.Header = L("Управление"); Center(); scroll.Content = center; scroll.ChangeView(null, 0, null); return; }
                 if (page >= 3) { nav.Header = ((NavigationViewItem)s.SelectedItem).Content; scroll.Content = more; More(); scroll.ChangeView(null, 0, null); return; }
                 bool edit = s.SelectedItem == nav.MenuItems[2], chart = s.SelectedItem == nav.MenuItems[1]; nav.Header = edit ? L("Настройки") : chart ? L("Статистика") : L("Энергопотребление");
-                if (edit) { bill.SelectedIndex = m.billing; for (int i = 0; i < 6; i++) fields[i].Value = i == 5 ? m.price : m.cfg[i]; }
+                if (edit) { bill.SelectedIndex = m.billing; for (int i = 0; i < 5; i++) fields[i].Value = m.cfg[i]; }
                 scroll.Content = edit ? settings : chart ? stats : home; scroll.ChangeView(null, 0, null); if (chart) { offset = 0; DrawStats(); }
             };
             nav.PaneOpened += (o, e) => footer.Visibility = Visibility.Visible; nav.PaneClosed += (o, e) => footer.Visibility = Visibility.Collapsed; nav.SizeChanged += (s, e) => { var mode = e.NewSize.Width < 800 ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left; if (nav.PaneDisplayMode != mode) { nav.PaneDisplayMode = mode; nav.IsPaneOpen = e.NewSize.Width >= 800; nav.IsPaneToggleButtonVisible = !nav.IsPaneOpen; brand.Visibility = nav.IsPaneOpen ? Visibility.Visible : Visibility.Collapsed; } };
@@ -108,23 +107,44 @@ partial class MeterEngine
             string[] hints = { L("Без процессора и других компонентов"), L("Суммарная мощность памяти"), L("Все накопители вместе"), L("Суммарная мощность вентиляторов"), L("Эффективность преобразования энергии"), L("Цена за 1 кВт·ч") };
             for (int i = 0; i < 6; i++)
             {
-                fields[i] = new NumberBox { Minimum = i == 4 ? 1 : 0, Maximum = i == 4 ? 100 : i == 5 ? 100000 : 999, SmallChange = i == 5 ? .01 : 1, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Width = 120 };
-                var unit = Label(i == 4 ? "%" : i == 5 ? L("грн") : L("Вт")); unit.Width = 30;
-                settings.Children.Add(Card(Row(1, i == 5 ? (FrameworkElement)Glyph("\uE8C7", 0x82dcff) : Svg("i" + (i + 2), 22), new StackPanel { Children = { Label(i < 4 ? names[i + 2] : i == 4 ? L("КПД блока питания") : L("Тариф"), 16), Label(hints[i], 13, .7) } }, fields[i], i == 5 ? (FrameworkElement)bill : unit)));
+                if (i < 5) fields[i] = new NumberBox { Minimum = i == 4 ? 1 : 0, Maximum = i == 4 ? 100 : 999, SmallChange = 1, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Width = 120 };
+                var unit = Label(i == 4 ? "%" : L("Вт")); unit.Width = 30;
+                settings.Children.Add(Card(Row(1, i == 5 ? (FrameworkElement)Glyph("\uE8C7", 0x82dcff) : Svg("i" + (i + 2), 22), new StackPanel { Children = { Label(i < 4 ? names[i + 2] : i == 4 ? L("КПД блока питания") : L("Тариф"), 16), Label(hints[i], 13, .7) } }, i == 5 ? (FrameworkElement)settingPrice : fields[i], i == 5 ? (FrameworkElement)bill : unit)));
             }
-            fields[5].NumberFormatter = new Windows.Globalization.NumberFormatting.DecimalFormatter { FractionDigits = 2, IntegerDigits = 1, NumberRounder = new Windows.Globalization.NumberFormatting.IncrementNumberRounder { Increment = .000001 } };
             var save = new Button { Content = Row(1, Glyph("\uE74E", 0x102030), Label(L("Сохранить"))), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
-            var note = Label(L("Тариф действует на будущие расходы. Пересчёт по курсу на дату учёта."), 13, .8);
-            note.TextWrapping = TextWrapping.Wrap;
-            bill.SelectionChanged += (s, e) =>
+            var note = Label(L("Тариф сохраняется автоматически. Расходы ведутся отдельно для каждой валюты."), 13, .8);
+            var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            TextBox pending = null;
+            void Apply(TextBox box, ComboBox selector)
             {
-                int from = m.billing; int to = bill.SelectedIndex;
-                if (e.RemovedItems.Count > 0) from = Array.IndexOf(codes, (string)e.RemovedItems[0]);
-                if (to < 0 || from < 0 || to == from) return;
-                if (!m.Valid(to)) { note.Text = L("Нет курса для этой валюты."); m.RefreshRates(); bill.SelectedIndex = from; return; }
-                if (m.Valid(from) && double.IsFinite(fields[5].Value)) fields[5].Value = Math.Round(fields[5].Value * m.fx[from] / m.fx[to], 6);
-            };
-            void Commit() { foreach (var f in fields) if (!double.IsFinite(f.Value)) { note.Text = L("Заполните все поля."); return; } m.Accumulate(); for (int i = 0; i < 5; i++) m.cfg[i] = fields[i].Value; m.billing = bill.SelectedIndex; m.price = fields[5].Value; m.Bill(); if (m.billing != 0) m.RefreshRates(); m.prev = m.Wall(); m.SaveData(); Update(); nav.SelectedItem = nav.MenuItems[0]; }
+                delay.Stop();
+                pending = null;
+                if (!TryPrice(box.Text, out double value))
+                {
+                    value = m.price;
+                    box.Text = m.PriceText;
+                }
+                m.ApplyTariff(selector.SelectedIndex, value);
+                if (bill.SelectedIndex != m.currency) bill.SelectedIndex = m.currency;
+                if (choose.SelectedIndex != m.currency) choose.SelectedIndex = m.currency;
+                var other = box == quickPrice ? settingPrice : quickPrice;
+                if (other.Text != box.Text) other.Text = box.Text;
+                Update();
+                if (page == 1) DrawStats();
+                if (page >= 3 && page <= 6) More();
+            }
+            FlushPrice = () => { if (pending != null) Apply(pending, pending == quickPrice ? choose : bill); };
+            delay.Tick += (_,_) => FlushPrice();
+            void Bind(TextBox box, ComboBox selector)
+            {
+                box.TextChanged += (_,_) => { if (box.Text != (box == quickPrice ? settingPrice : quickPrice).Text) { delay.Stop(); pending = box; delay.Start(); } };
+                box.LostFocus += (_,_) => { Apply(box, selector); box.Text = m.PriceText; };
+                selector.SelectionChanged += (_,_) => { if (selector.SelectedIndex >= 0 && selector.SelectedIndex != m.currency) Apply(pending ?? box,selector); };
+            }
+            Bind(quickPrice,choose);
+            Bind(settingPrice,bill);
+            note.TextWrapping = TextWrapping.Wrap;
+            void Commit() { foreach (var f in fields) if (!double.IsFinite(f.Value)) { note.Text = L("Заполните все поля."); return; } m.Accumulate(); for (int i = 0; i < 5; i++) m.cfg[i] = fields[i].Value; m.prev = m.Wall(); m.SaveData(); Update(); nav.SelectedItem = nav.MenuItems[0]; }
             save.Click += (s, e) => Commit(); testCommit = Commit;
             settings.Children.Add(Row(0, note, save));
             AppWindow.Changed += (_, _) => { if (!VisibleNow) StopMotion(); }; Setup(); tiles = System.Linq.Enumerable.ToArray(home.Children); Arrange(); Content = nav; nav.SelectedItem = nav.MenuItems[0]; Update();
@@ -144,6 +164,7 @@ partial class MeterEngine
             if (preview) Check();
         }
         bool shownNotice;
+        public System.Action FlushPrice;
         System.Action testCommit;
         static async System.Threading.Tasks.Task Capture(UIElement view, string fileName)
         {
@@ -158,13 +179,20 @@ partial class MeterEngine
         }
         async void Check()
         {
+            var original = m.money;
+            choose.SelectedIndex = 2;
+            await System.Threading.Tasks.Task.Delay(150);
+            if (m.rate != 4.32 || m.currency != 2 || m.money != 0) throw new InvalidDataException("Currency switch");
+            bill.SelectedIndex = 0;
+            await System.Threading.Tasks.Task.Delay(150);
+            if (m.money != original || m.currency != 0) throw new InvalidDataException("Currency restore");
             foreach (var item in new[] { 0, 1, 2, 3, 4, 5, 6, 7 })
             {
                 nav.SelectedItem = nav.MenuItems[item];
                 await System.Threading.Tasks.Task.Delay(900);
                 await Capture(nav, "page" + item + ".png");
             }
-            var testWindow = new UpdateWindow(2, "2.3.3", L("Проверка интерфейса обновлений"), 172000000);
+            var testWindow = new UpdateWindow(2, "2.3.4", L("Проверка интерфейса обновлений"), 172000000);
             await System.Threading.Tasks.Task.Delay(400);
             testWindow.Report(92880000, 172000000);
             await System.Threading.Tasks.Task.Delay(500);
@@ -184,9 +212,6 @@ partial class MeterEngine
             double[] vs = { m.c, m.g, m.cfg[0], m.cfg[1], m.cfg[2], m.cfg[3], m.Real ? -1 : m.prev * (1 - m.Efficiency / 100), m.monitors };
             for (int i = 0; i < 8; i++) { watts[i].Text = ((i > 1 || i == 0 && m.estC || i == 1 && m.estG) && vs[i] > 0 ? "≈ " : "") + W(vs[i]); if (i == 1 && discrete == 0 && m.graphics.Length > 0) watts[i].Text = "—"; bars[i].Value = total > 0 ? Math.Max(0, vs[i] / total) : 0; }
             for (int i = 0; i < 2; i++) { sums[i].Text = m.Cash(i == 0 ? m.cost : m.money); energy[i].Text = (i == 0 ? m.today : m.all).ToString("0.00000") + L(" кВт·ч"); }
-            tariff.Text = L("Тариф за кВт·ч\n") + m.Cash(m.rate);
-            sourceLink.Visibility = m.currency is 1 or 2 || m.billing is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
-            quote.Text = m.currency == 0 ? L("Украинская гривна") : $"1 {codes[m.currency]} = {m.fx[m.currency]:0.####} ₴\n{(m.currency is 1 or 2 ? "Курс" : "НБУ")} · {(m.currency is 1 or 2 ? m.other : m.stamp):dd.MM.yy}";
             ToolTipService.SetToolTip(choose, titles[m.currency]);
             status.Text = m.fail ? L("Ошибка сохранения истории") : total < 0 ? L("Нет данных датчиков. Учёт приостановлен.") : (m.estC || m.estG ? L("Нет датчика ") + (m.estC ? "CPU " : "") + (m.estG ? "GPU " : "") + L("· проверьте оценки") : L("CPU и GPU — датчики")) + L("   ·   ≈ оценка   ·   КПД БП ") + m.Efficiency.ToString("0.#") + L(" %   ·   интервал ") + m.extra.Interval + L(" с");
             float max = 1; foreach (var v in m.hist) max = Math.Max(v, max); var pts = new PointCollection(); for (int i = 0; i < m.hist.Count; i++) pts.Add(new Windows.Foundation.Point(2 + 156.0 * i / Math.Max(1, m.hist.Count - 1), 54 - 50 * m.hist[i] / max)); Smooth(pts); line.Opacity = m.hist.Count > 1 ? 1 : 0;
