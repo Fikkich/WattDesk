@@ -17,7 +17,7 @@ partial class MeterEngine
             Speed();
             string[] tabs = { L("Программы"), L("Календарь"), L("Сеансы"), L("Оборудование") };
             int i = 0; foreach (var t in tabs) nav.MenuItems.Add(new NavigationViewItem { Content = t, Icon = Glyph(new[] { "\uE71D", "\uE787", "\uE823", "\uE950" }[i++], 0x68bff1) });
-            nav.MenuItems.Add(new NavigationViewItem { Content = L(L("Управление")), Icon = Glyph("\uE9E9", 0x62cefb) });
+            nav.MenuItems.Add(new NavigationViewItem { Content = L("Управление"), Icon = Glyph("\uE9E9", 0x62cefb) });
             var theme = new ComboBox { Items = { L("Как в Windows"), L("Светлая"), L("Тёмная") }, SelectedIndex = m.extra.Theme };
             var widget = new ToggleSwitch { IsOn = m.extra.Widget, OnContent = "", OffContent = "" }; var icon = new ToggleSwitch { IsOn = m.extra.Digits, OnContent = "", OffContent = "" };
             var alpha = new Slider { Minimum = 35, Maximum = 100, Value = m.extra.Alpha, Width = 140 };
@@ -72,7 +72,7 @@ partial class MeterEngine
             if (page == 3)
             {
                 FindApps();
-                Info(L("Расход всей системы по активному окну. После 5 минут без ввода расход относится к простою, включая просмотр видео. Учёт с обновления."));
+                Info(L("Расход ПК учитывается по активному окну. Через 5 минут без ввода он относится к программе с высокой нагрузкой на CPU или GPU. Если такой программы нет, учитывается простой."));
                 if (!data.ContainsKey("AПростой")) Entry(L("Простой"), L("0 мин"), m.Cash(0));
                 foreach (var x in data.Where(x => x.Key.StartsWith("A")).OrderByDescending(x => x.Value[0])) AppRow(x.Key.Substring(1), Usage(x.Value), m.Cash(x.Value[1]));
             }

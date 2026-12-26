@@ -30,14 +30,28 @@ partial class MeterEngine
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Input info);
     struct Input { public uint size, time; }
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetTemperature(IntPtr device, int type, out uint degrees);
-    static bool Inactive()
+    static bool NoInput()
     {
         var i = new Input { size = 8 };
         return GetLastInputInfo(ref i) && unchecked((uint)Environment.TickCount - i.time) >= 300000;
     }
     string Active()
     {
-        if (Inactive()) return "Простой";
+        if (NoInput())
+        {
+            if (Working)
+            {
+                try
+                {
+                    using var worker = Process.GetProcessById(workerPid);
+                    string appName = worker.ProcessName;
+                    Remember(worker, appName);
+                    return appName;
+                }
+                catch { workerPid = 0; }
+            }
+            return "Простой";
+        }
         try { GetWindowThreadProcessId(GetForegroundWindow(), out int id); using var p = Process.GetProcessById(id); string name = p.ProcessName; Remember(p, name); return name; } catch { return "Система"; }
     }
     string session = "";
@@ -60,7 +74,7 @@ partial class MeterEngine
             double sec = (b - t).TotalSeconds, part = k * sec / dt, w = k * 3600000 / dt;
             foreach (var key in new[] { "A" + active, "H" + t.ToString("yyyyMMddHH"), session, "T" })
             {
-                if (!extra.Data.TryGetValue(key, out var a)) extra.Data[key] = a = new double[] { 0, 0, 0, 99999, 0, 0, 0, 0, 0 };
+                if (!extra.Data.TryGetValue(key, out var a) || a is not { Length: 9 }) extra.Data[key] = a = new double[] { 0, 0, 0, 99999, 0, 0, 0, 0, 0 };
                 a[0] += part; a[1] += part * rate; a[2] += sec; a[3] = Math.Min(w, a[3]); a[4] = Math.Max(w, a[4]); a[5] += Energy(c, sec); a[6] += Energy(g, sec); a[7] += Energy(monitor, sec); a[8] = b.Ticks;
             }
             t = b;

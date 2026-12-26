@@ -1,7 +1,7 @@
 ﻿[Setup]
 AppId=WattDesk.Native
 AppName=WattDesk
-AppVersion=2.3.1
+AppVersion=2.3.2
 DefaultDirName={autopf}\WattDesk
 DefaultGroupName=WattDesk
 ArchitecturesAllowed=x64

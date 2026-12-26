@@ -19,7 +19,7 @@ namespace Desk
             InitializeComponent();
 
         }
-        protected override void OnLaunched(LaunchActivatedEventArgs e) { try { engine = new MeterEngine(); if (mode != "--tray" && mode != "--demo") engine.Open(); } catch (Exception ex) { File.WriteAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WattDesk", "ui-error.txt"), ex.ToString()); Environment.Exit(3); } }
+        protected override void OnLaunched(LaunchActivatedEventArgs e) { try { engine = new MeterEngine(); if (engine.NeedsSetup || (mode != "--tray" && mode != "--demo")) engine.Open(); } catch (Exception ex) { File.WriteAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WattDesk", "ui-error.txt"), ex.ToString()); Environment.Exit(3); } }
     }
 }
 partial class MeterEngine
@@ -158,13 +158,13 @@ partial class MeterEngine
         }
         async void Check()
         {
-            foreach (var item in new[] { 0, 1, 2, 4, 7 })
+            foreach (var item in new[] { 0, 1, 2, 3, 4, 5, 6, 7 })
             {
                 nav.SelectedItem = nav.MenuItems[item];
                 await System.Threading.Tasks.Task.Delay(900);
                 await Capture(nav, "page" + item + ".png");
             }
-            var testWindow = new UpdateWindow(2, "2.3.1", L("Проверка интерфейса обновлений"), 172000000);
+            var testWindow = new UpdateWindow(2, "2.3.3", L("Проверка интерфейса обновлений"), 172000000);
             await System.Threading.Tasks.Task.Delay(400);
             testWindow.Report(92880000, 172000000);
             await System.Threading.Tasks.Task.Delay(500);

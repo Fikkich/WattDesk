@@ -12,6 +12,25 @@ partial class MeterEngine{
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetPowerUsage(IntPtr dev,out uint power);
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetTemperature(IntPtr dev,int sensor,out uint value);
     static void Main(string[] args){
+        if (!ValidRecord("S20261226110000", new double[9]) || ValidRecord("Sbad",new double[9])
+            || ValidRecord("T", new double[8]) || ValidRecord("Agame",null)
+            || ValidRecord("T", [0,0,0,0,0,0,0,0,double.NaN])) throw new Exception("History validation");
+        Console.WriteLine("History validation passed");
+        var meter = new MeterEngine();
+        meter.UpdateActivity(true, 123, 3, 0);
+        meter.UpdateActivity(true, 0, 3, 3000);
+        if (meter.workerPid != 123) throw new Exception("Short drop");
+        meter.UpdateActivity(true, 0, 3, 11000);
+        if (meter.workerPid != 0) throw new Exception("Idle");
+        meter.UpdateActivity(true, 123, 3, 15000);
+        meter.UpdateActivity(false, 123, 3, 16000);
+        if (meter.workerPid != 0) throw new Exception("Input returned");
+        if (WorkScore("game", 5, 85, 16) <= WorkScore("browser", 4, 3, 16)
+            || WorkScore("render", 320, 0, 16) <= 0
+            || WorkScore("game", 0, 0, 8) != 0
+            || WorkScore("dwm", 12, 80, 8) != 0) throw new Exception("Activity detection");
+        Console.WriteLine("GPU game, CPU render, idle and compositor passed");
+        if (args.Contains("--live")) Console.WriteLine($"Busy PID: {BusyProcess()}");
         var ig=new Device("Intel Xe",true);
         var nv=new Device("NVIDIA RTX",false);
         var amd=new Device("AMD Radeon RX",false);

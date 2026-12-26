@@ -10,6 +10,7 @@ partial class MeterEngine
 {
     public class Options
     {
+        public bool SetupPending { get; set; }
         public string Lang { get; set; } = "RU";
         public int Style { get; set; }
         public bool Accent { get; set; } = true;
@@ -48,7 +49,7 @@ partial class MeterEngine
         }
         catch { }
     }
-    bool Real => socket >= 0 && opt.Plug != "" && Environment.TickCount64 - sampled < Math.Max(5000, extra.Interval * 1500);
+    bool Real => socket >= 0 && opt.Plug != "" && Environment.TickCount64 - sampled < Math.Max(5000, (idlePolling ? 15 : extra.Interval) * 1500);
     double DC => c + g + cfg.Take(4).Sum();
     double Efficiency
     {
@@ -92,7 +93,7 @@ partial class MeterEngine
             var path = dlg.FileName; if (new FileInfo(path).Length > 67108864) throw new Exception();
             var a = File.ReadAllLines(path); if (a.Length != 23 || !DateTime.TryParseExact(a[3], "yyyyMMdd", ci, 0, out _) || !DateTime.TryParseExact(a[6], "dd.MM.yyyy", ci, 0, out _)) throw new Exception();
             foreach (int i in new[] { 0, 1, 2, 4, 5, 10, 11, 12, 13, 14, 18 }) if (!double.TryParse(a[i], System.Globalization.NumberStyles.Float, ci, out double n) || !double.IsFinite(n) || n < 0) throw new Exception();
-            var e = JsonSerializer.Deserialize<Extra>(a[22]); if (e.Data.Keys.Any(x => x.Length < 1 || x[0] == 'S' && !DateTime.TryParseExact(x.Substring(1), "yyyyMMddHHmmss", ci, 0, out _)) || e.Data.Any(x => x.Value.Length != 9 || x.Value[8] < 0 || x.Value[8] >= DateTime.MaxValue.Ticks || x.Value.Any(y => !double.IsFinite(y))) || e.Theme < 0 || e.Theme > 2 || e.Interval < 1 || e.Interval > 15 || e.Alpha < 35 || e.Alpha > 100) throw new Exception();
+            var e = JsonSerializer.Deserialize<Extra>(a[22]); if (e.Data.Any(x => !ValidRecord(x.Key, x.Value)) || e.Theme < 0 || e.Theme > 2 || e.Interval < 1 || e.Interval > 15 || e.Alpha < 35 || e.Alpha > 100) throw new Exception();
             if (!codes.Contains(a[16]) || !codes.Contains(a[17]) || double.Parse(a[18], ci) > 100000 || !Valid(Array.IndexOf(codes, a[17]))) throw new Exception(); e.Paths = new(); a[22] = JsonSerializer.Serialize(e);
             if (JsonSerializer.Deserialize<System.Collections.Generic.SortedDictionary<DateTime, double[]>>(a[19]).Any(x => x.Value.Length != 2) || JsonSerializer.Deserialize<System.Collections.Generic.SortedDictionary<DateTime, double>>(a[20]) == null || !DateTime.TryParse(a[21], ci, 0, out _)) throw new Exception();
             if (MessageBox.Show(L("Заменить историю и настройки счётчика? Текущая история будет сохранена."), "WattDesk", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
@@ -118,7 +119,7 @@ partial class MeterEngine
     }
     DateTime nextCheck; bool checking;
     public const string Repo = "Fikkich/WattDesk";
-    public const string VersionText = "2.3.1";
+    public const string VersionText = "2.3.2";
     async void CheckRelease(bool manual)
     {
         if (preview || clean || quitting) return;

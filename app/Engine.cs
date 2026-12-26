@@ -85,15 +85,28 @@ partial class MeterEngine : Form
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
     static bool preview;
 
+    bool recovering;
     bool LoadData(string path)
     {
         try
         {
-            var a = File.ReadAllLines(path); if (a.Length < 7) return false;
+            var a = File.ReadAllLines(path); if (a.Length < 7 || !DateTime.TryParseExact(a[3], "yyyyMMdd", ci, 0, out _) ||
+                !DateTime.TryParseExact(a[6], "dd.MM.yyyy", ci, 0, out _)) return false;
+            if (a.Length < 23 && path == file && File.Exists(file + ".bak") && File.ReadAllLines(file + ".bak").Length == 23) return false;
             double v = double.Parse(a[0], ci), p = double.Parse(a[1], ci), r = double.Parse(a[2], ci), t = double.Parse(a[4], ci), k = double.Parse(a[5], ci);
+            if (!double.IsFinite(v+p+r+t+k) || Math.Min(Math.Min(v,p), Math.Min(r,Math.Min(t,k))) < 0) return false;
             all = v; money = p; rate = r; day = a[3]; today = t; cost = k; since = a[6];
             if (a.Length >= 15) for (int i = 0; i < 5; i++) { double z = double.Parse(a[10 + i], ci); if (z >= (i == 4 ? 1 : 0) && z <= (i == 4 ? 100 : 999)) cfg[i] = z; }
-            if (a.Length > 16) currency = Math.Max(0, Array.IndexOf(codes, a[16])); ReadLedger(a); if (a.Length > 22) extra = JsonSerializer.Deserialize<Extra>(a[22]); return true;
+            if (a.Length > 16) currency = Math.Max(0, Array.IndexOf(codes, a[16])); ReadLedger(a);
+            if (!double.IsFinite(price) || price < 0 || days == null || uptime == null ||
+                days.Values.Any(x => x is not { Length: 2 })) return false;
+            extra = a.Length > 22 ? JsonSerializer.Deserialize<Extra>(a[22]) : new Extra();
+            if (extra?.Data == null || extra.Data.Any(x => !ValidRecord(x.Key, x.Value))) return false;
+            extra.Paths ??= new();
+            extra.CardKwh ??= new();
+            extra.Interval = Math.Clamp(extra.Interval, 1, 15);
+            recovering = path != file;
+            return true;
         }
         catch { return false; }
     }
@@ -103,7 +116,9 @@ partial class MeterEngine : Form
         {
             var a = new string[] { all.ToString("R", ci), money.ToString("R", ci), rate.ToString("R", ci), day, today.ToString("R", ci), cost.ToString("R", ci), since, c.ToString(ci), g.ToString(ci), monitors.ToString() };
             var lines = new List<string>(a); foreach (double v in cfg) lines.Add(v.ToString(ci)); lines.Add(Wall().ToString(ci)); lines.Add(codes[currency]); WriteLedger(lines); lines.Add(JsonSerializer.Serialize(extra)); File.WriteAllLines(file + ".new", lines);
-            if (File.Exists(file)) File.Replace(file + ".new", file, file + ".bak"); else File.Move(file + ".new", file); fail = false;
+            if (File.Exists(file)) File.Replace(file + ".new", file, recovering ? file + ".invalid" : file + ".bak");
+            else File.Move(file + ".new", file);
+            recovering = false; fail = false;
         }
         catch { fail = true; }
     }
@@ -113,6 +128,11 @@ partial class MeterEngine : Form
         AutoScaleMode = AutoScaleMode.None; Text = "WattDesk"; BackColor = Clr(0x202020); ForeColor = Color.White; DoubleBuffered = true;
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(824, 636);
         try { if (File.Exists(prefs)) opt = JsonSerializer.Deserialize<Options>(File.ReadAllText(prefs)) ?? new(); } catch { }
+        if (!preview && !clean && !File.Exists(file) && !File.Exists(file + ".bak") && !File.Exists(prefs))
+        {
+            opt.SetupPending = true;
+            Persist();
+        }
         if (!preview) language = opt.Lang; else opt.Lang = language;
         if (opt.Order is not { Length: 5 } || !System.Linq.Enumerable.SequenceEqual(System.Linq.Enumerable.OrderBy(opt.Order, x => x), new[] { 0, 1, 2, 3, 4 }))
             opt.Order = new[] { 0, 1, 2, 3, 4 };
@@ -124,8 +144,8 @@ partial class MeterEngine : Form
         opt.Rated = Math.Clamp(opt.Rated, 50, 5000);
         opt.Style = Math.Clamp(opt.Style, 0, 3);
         monitors = Screens(); lastMonitor = monitors;
-        if (!File.Exists(file)) measured = DateTime.Now; RecoverTime(); InitRates(); Bill(); logo = new Icon(Path.Combine(AppContext.BaseDirectory, "Watt.ico"), 32, 32);
-        Icon = logo; ni.Icon = logo; ni.Text = "WattDesk"; ni.Visible = !preview; AfterUpdate();
+        if (!File.Exists(file) || opt.SetupPending) measured = DateTime.Now; RecoverTime(); InitRates(); Bill(); logo = new Icon(Path.Combine(AppContext.BaseDirectory, "Watt.ico"), 32, 32);
+        Icon = logo; ni.Icon = logo; ni.Text = "WattDesk"; ni.Visible = !preview && !opt.SetupPending; AfterUpdate();
         var menu = new ContextMenuStrip(); menu.Items.Add(L("Открыть WattDesk"), null, (o, e) => Reveal()); menu.Items.Add(L("Изменить тариф"), null, (o, e) => Tariff()); menu.Items.Add(L("Выход"), null, (o, e) => Quit());
         menu.Items.Add(L("Подключить датчик CPU"), null, (o, e) => { requested = false; ReadCpu(true); }); ni.ContextMenuStrip = menu; ni.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) Quick(); };
         if (!preview && !clean) RefreshRates(); Widget(); if (preview) { Demo(); Reveal(); return; }
@@ -135,8 +155,8 @@ partial class MeterEngine : Form
     }
     Dashboard dashboard;
     static Desk.NativeApp app;
-    void Reveal() { dashboard ??= new Dashboard(this); dashboard.ShowWindow(); }
-    void Tariff() { Reveal(); dashboard.Settings(); }
+    void Reveal() { if (opt.SetupPending) { ShowSetup(); return; } dashboard ??= new Dashboard(this); dashboard.ShowWindow(); }
+    void Tariff() { Reveal(); dashboard?.Settings(); }
     void Quit() { if (quitting) return; quitting = true; timer.Stop(); Accumulate(); SaveData(); ni.Visible = false; ni.Dispose(); if (reg != IntPtr.Zero) UnregisterPowerSettingNotification(reg); app.Exit(); }
     protected override void OnFormClosing(FormClosingEventArgs e) { if (e.CloseReason == CloseReason.UserClosing && !quitting) { e.Cancel = true; Hide(); } else Quit(); }
     protected override void OnResize(EventArgs e) { base.OnResize(e); if (WindowState == FormWindowState.Minimized) Hide(); }
@@ -150,7 +170,9 @@ partial class MeterEngine : Form
     void Accumulate()
     {
         ulong now; QueryUnbiasedInterruptTime(out now);
-        double dt = (now - last) / 10000000.0; last = now; TickTime(dt);
+        double dt = (now - last) / 10000000.0; last = now;
+        if (opt.SetupPending) { measured = DateTime.Now; prev = Wall(); lastMonitor = monitors; return; }
+        TickTime(dt);
         string d = DateTime.Now.ToString("yyyyMMdd", ci); bool rollover = d != day; if (rollover) { Record(); today = cost = 0; day = d; }
         double value = Wall();
         if (!preview && dt > 0 && dt < 30 && prev >= 0 && value >= 0)
@@ -168,7 +190,7 @@ partial class MeterEngine : Form
     void Schedule()
     {
         long now = Environment.TickCount64;
-        bool idle = Inactive();
+        bool idle = NoInput() && !Working;
         if (idle != idlePolling) { nextSample = now; idlePolling = idle; }
         if (now < nextSample || busy) return;
         tick++;
@@ -180,14 +202,18 @@ partial class MeterEngine : Form
         if (busy) return; busy = true;
         ThreadPool.QueueUserWorkItem(o =>
         {
+            int worker = 0;
+            try { if (!clean && !NeedsSetup && NoInput()) worker = BusyProcess(); } catch { }
             double a = -1; CardPower[] cards = Array.Empty<CardPower>(); try { if (!clean) { a = cpu(); Sensors(); cards = ReadGraphics(); Plug(); if (a < 0) a = altC; } } catch { }
             try
             {
                 BeginInvoke((Action)(() =>
                 {
-                    if (quitting) return; busy = false; estC = !double.IsFinite(a) || a <= 0; graphics = cards; estG = cards.Length == 0 || cards.Any(v => v.Estimate); c = estC ? extra.CpuFallback : a; g = cards.Length == 0 ? extra.GpuFallback : cards.Sum(v => v.Watts);
+                    if (quitting) return; busy = false;
+                    UpdateActivity(NoInput(), worker, extra.Interval, Environment.TickCount64);
+                    estC = !double.IsFinite(a) || a <= 0; graphics = cards; estG = cards.Length == 0 || cards.Any(v => v.Estimate); c = estC ? extra.CpuFallback : a; g = cards.Length == 0 ? extra.GpuFallback : cards.Sum(v => v.Watts);
                     double hottest = cards.Select(v => v.Temperature).DefaultIfEmpty(-1).Max();
-                    tempGpu = hottest > 0 ? $"{hottest:0} °C" : "—"; monitors = Screens(); Accumulate(); Numbers(); BackgroundWork(); if (lastWrite == 0 || Environment.TickCount64 - lastWrite >= (idlePolling ? 60000 : 30000)) { lastWrite = Environment.TickCount64; SaveData(); }
+                    tempGpu = hottest > 0 ? $"{hottest:0} °C" : "—"; monitors = Screens(); Accumulate(); if (opt.SetupPending) return; Numbers(); BackgroundWork(); if (lastWrite == 0 || Environment.TickCount64 - lastWrite >= (idlePolling ? 60000 : 30000)) { lastWrite = Environment.TickCount64; SaveData(); }
                     hist.Add((float)(prev < 0 ? 0 : prev + monitors)); if (hist.Count > 100) hist.RemoveAt(0);
                     if (!clean) RefreshRates();
                     ni.Text = prev < 0 ? L("WattDesk • датчик недоступен") : L($"{prev + monitors:F0} Вт  •  сегодня {Cash(cost)}  •  всего {Cash(money)}");
